@@ -49,7 +49,7 @@ void AKPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bCarryPending = CarriedRun.bValid && UGameplayStatics::HasOption(Options, TEXT("KPCarry"));
-	if (!bCarryPending) ClearCarry();
+	if (!bCarryPending) ClearSavedRun();
 }
 
 void AKPGameMode::SetPlayerDefaults(APawn* PlayerPawn)
@@ -179,13 +179,13 @@ void AKPGameMode::HealPlayer(float Amount)
 	PlayerHealth = FMath::Min(PlayerMaxHealth, PlayerHealth + Amount);
 }
 
-void AKPGameMode::StoreCarry()
+void AKPGameMode::SaveRunForNextLevel()
 {
 	CarriedRun = { true, Wave, Kills, Kit, Strain, StartRangedWeapon, StartMeleeWeapon, GetRunTime(), PlayerHealth, PickedCards, Stats };
 	bTraveling = true;
 }
 
-void AKPGameMode::TakeCarry(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime)
+void AKPGameMode::LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime)
 {
 	Wave = CarriedRun.Wave;
 	Kills = CarriedRun.Kills;
@@ -198,10 +198,10 @@ void AKPGameMode::TakeCarry(int32& CarriedKit, float& CarriedHealth, float& Carr
 	CarriedHealth = CarriedRun.Health;
 	CarriedRunTime = CarriedRun.RunTime;
 	bCarryPending = false;
-	ClearCarry();
+	ClearSavedRun();
 }
 
-void AKPGameMode::ClearCarry()
+void AKPGameMode::ClearSavedRun()
 {
 	CarriedRun = FCarriedRun();
 }
@@ -264,7 +264,7 @@ AKPEnemy* AKPGameMode::SpawnEnemy(EKPEnemyType Type, const FVector& Location)
 
 	Enemy->Init(Type, Wave);
 	if (bBoss) Boss = Enemy;
-	++Alive;
+	++EnemiesAlive;
 	return Enemy;
 }
 
@@ -296,9 +296,9 @@ FVector AKPGameMode::FindSpawnPoint() const
 	return Center + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * 1200.f;
 }
 
-void AKPGameMode::ForgetEnemy(AKPEnemy* Enemy)
+void AKPGameMode::RemoveEnemy(AKPEnemy* Enemy)
 {
-	Alive = FMath::Max(0, Alive - 1);
+	EnemiesAlive = FMath::Max(0, EnemiesAlive - 1);
 	if (Boss.Get() != Enemy) return;
 	Boss.Reset();
 	for (TActorIterator<AKPEnemy> It(GetWorld()); It; ++It)
@@ -324,7 +324,7 @@ void AKPGameMode::DrawCards()
 
 		if (IsWeaponCard(i))
 		{
-			const int32 Held = Card.Kind == EKPCardKind::Ranged ? Weapon : MeleeWeapon;
+			const int32 Held = Card.Kind == EKPCardKind::Ranged ? RangedWeapon : MeleeWeapon;
 			const bool bEmptySlot = Held < 0;
 			const int32 StartedWith = Card.Kind == EKPCardKind::Ranged ? StartRangedWeapon : StartMeleeWeapon;
 			const bool bStartWeapon = Card.Weapon == 0;
@@ -367,7 +367,7 @@ void AKPGameMode::DrawCards()
 
 void AKPGameMode::EquipWeapon(const FKPCard& Card)
 {
-	int32& Slot = Card.Kind == EKPCardKind::Ranged ? Weapon : MeleeWeapon;
+	int32& Slot = Card.Kind == EKPCardKind::Ranged ? RangedWeapon : MeleeWeapon;
 	if (Slot < 0 && Stats.SlotFilledWave == 0) Stats.SlotFilledWave = Wave;
 	Slot = Card.Weapon;
 }

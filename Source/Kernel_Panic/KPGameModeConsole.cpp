@@ -45,6 +45,16 @@ namespace
 			if (AKPGameMode* GameMode = FindGameMode(World)) GameMode->DebugKillAll();
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs StrainCommand(TEXT("kp.Strain"), TEXT("Change the virus strain of this run, for example: kp.Strain 1. The numbers are the rows of the Strains table, 0 = none."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			AKPGameMode* GameMode = FindGameMode(World);
+			const int32 Row = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
+			if (!GameMode || !GameMode->Strains.IsValidIndex(Row)) return;
+			GameMode->Strain = Row;
+			GameMode->Stats.bSynthetic = true;
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GodCommand(TEXT("kp.God"), TEXT("On / off: the player and the core take no damage."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -77,7 +87,7 @@ void AKPGameMode::DebugJumpToWave(int32 NewWave)
 
 	// The enemies of the old wave just vanish: no kills, no cards.
 	for (TActorIterator<AKPEnemy> It(GetWorld()); It; ++It) It->Destroy();
-	Alive = 0;
+	EnemiesAlive = 0;
 	Boss.Reset();
 	UnlockAllAbilities();
 	Wave = NewWave - 1;

@@ -86,7 +86,7 @@ void AKPGameMode::UpdateHeartbeat()
 {
 	if (PlayerHealth >= PlayerMaxHealth * LowHealth || RealNow() < NextHeartbeatAt) return;
 	const bool bSecondBeat = HeartbeatCount++ % 2 == 1;
-	AddTrauma(bSecondBeat ? 0.14f : 0.2f);
+	AddCameraShake(bSecondBeat ? 0.14f : 0.2f);
 	NextHeartbeatAt = RealNow() + (bSecondBeat ? 0.8 : 0.22);
 }
 
@@ -144,7 +144,7 @@ void AKPGameMode::HitStop(double Seconds, float Speed)
 	HitStopUntil = FMath::Max(HitStopUntil, RealNow() + Seconds);
 }
 
-void AKPGameMode::AddTrauma(float Amount, const FVector& Kick)
+void AKPGameMode::AddCameraShake(float Amount, const FVector& Kick)
 {
 	Trauma = FMath::Clamp(Trauma + Amount, 0.f, 1.f);
 	CameraKick += Kick * (Amount * MaxKick);
@@ -167,7 +167,7 @@ void AKPGameMode::ShowPlayerHurt(float Amount, const FVector& From)
 
 	const APawn* Hero = GetHero();
 	const FVector AwayFromHit = Hero && !From.IsZero() ? (Hero->GetActorLocation() - From).GetSafeNormal2D() : FVector::ZeroVector;
-	AddTrauma(FMath::Min(0.12f + HurtSinceShake * 0.02f, 0.7f), AwayFromHit);
+	AddCameraShake(FMath::Min(0.12f + HurtSinceShake * 0.02f, 0.7f), AwayFromHit);
 	HurtFlashAlpha = FMath::Min(0.3f + HurtSinceShake * 0.02f, 0.7f);
 	if (Amount >= BigHit) HitStop(0.06);
 	HurtSinceShake = 0.f;
@@ -204,7 +204,7 @@ void AKPGameMode::ShowKill(AKPEnemy* Enemy)
 	// A bigger enemy freezes the game a little longer.
 	const FKPEnemyStats& Row = EnemyStats[(int32)Enemy->Type];
 	HitStop(Row.KillHitStop);
-	AddTrauma(Row.KillTrauma);
+	AddCameraShake(Row.KillTrauma);
 }
 
 void AKPGameMode::ShowFirewall()
@@ -213,7 +213,7 @@ void AKPGameMode::ShowFirewall()
 	SpawnFx(true, Core->GetActorLocation(), FRotator::ZeroRotator, DomeScale, DomeScale, FLinearColor(0.1f, 1.2f, 2.f), FirewallDuration, 0.25f, true);
 	ShowBanner(TEXT("FIREWALL UP - core protected, heal near it"), 2.0);
 	PlaySfx(EKPSfx::Firewall);
-	AddTrauma(0.5f);
+	AddCameraShake(0.5f);
 }
 
 void AKPGameMode::ShowShot(const FKPRanged& WeaponStats)
@@ -252,12 +252,12 @@ void AKPGameMode::ShowShot(const FKPRanged& WeaponStats)
 
 	if (Shot.Hits > 0)
 	{
-		if (!bBurstHit) CountStat(EKPStat::ShotHits);
+		if (!bBurstHit) RecordStat(EKPStat::ShotHits);
 		bBurstHit = WeaponStats.BurstShots > 1;
 		MarkHit(Shot.bKilled, 0.12);
 		if (Shot.bWounded) PlaySfx(EKPSfx::Hit, 0.6f);
 	}
-	if (Shot.bAssisted) CountStat(EKPStat::AssistedShots);
+	if (Shot.bAssisted) RecordStat(EKPStat::AssistedShots);
 }
 
 void AKPGameMode::ShowSwing(APawn* Player, float Reach, int32 Step)
@@ -318,7 +318,7 @@ void AKPGameMode::ShowImpacts(const FKPAtk& Attack, TArray<FKPContact> Contacts)
 // Outcome: 0 = miss, 1 = hit, 2 = kill.
 void AKPGameMode::ShakeFor(const FKPAtk& Attack, int32 Outcome, const FVector& Kick, float AlreadyShaken)
 {
-	AddTrauma(FMath::Max(0.f, (float)Attack.Trauma[Outcome] - AlreadyShaken), Kick);
+	AddCameraShake(FMath::Max(0.f, (float)Attack.Trauma[Outcome] - AlreadyShaken), Kick);
 	HitStop(Attack.HitStop[Outcome]);
 }
 

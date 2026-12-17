@@ -83,7 +83,7 @@ FKPHazardStats AKPGameMode::GetHazardStats() const
 
 bool AKPGameMode::IsHazardDue() const
 {
-	return Hazard == EKPHazard::None && HazardNextAt >= 0.0 && GameNow() >= HazardNextAt && Alive > 0 && !bChoosingUpgrade;
+	return Hazard == EKPHazard::None && HazardNextAt >= 0.0 && GameNow() >= HazardNextAt && EnemiesAlive > 0 && !bChoosingUpgrade;
 }
 
 bool AKPGameMode::IsHazardLive() const
@@ -101,7 +101,7 @@ void AKPGameMode::BeginHazard(EKPHazard Kind)
 	HazardLiveAt = HazardStartedAt + Row.WarnSeconds;
 	HazardEndAt = HazardLiveAt + Row.LiveSeconds;
 	bHazardFlashed = false;
-	CountStat(Kind == EKPHazard::Surge ? EKPStat::SurgeUses : Kind == EKPHazard::Heat ? EKPStat::HeatEvents : EKPStat::ClockEvents);
+	RecordStat(Kind == EKPHazard::Surge ? EKPStat::SurgeUses : Kind == EKPHazard::Heat ? EKPStat::HeatEvents : EKPStat::ClockEvents);
 	if (Kind != EKPHazard::Clock) return;
 
 	ClockDirection = FMath::RandBool() ? 1.f : -1.f;

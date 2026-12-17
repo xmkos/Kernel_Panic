@@ -104,7 +104,7 @@ void AKPGameMode::AimShot(APlayerController* Shooter, bool bBurstShot)
 {
 	if (!bBurstShot)
 	{
-		CountStat(EKPStat::ShotsFired); // one per trigger pull
+		RecordStat(EKPStat::ShotsFired); // one per trigger pull
 		BurstShot = 0;
 		BurstTrauma = 0.f;
 		bBurstHit = false;
@@ -249,10 +249,10 @@ void AKPGameMode::PushPlayerBack(float Speed)
 
 // ---------------------------------------------------------------- melee
 
-void AKPGameMode::BeginSwing(APawn* Player, float LungeSpeed)
+void AKPGameMode::StartMeleeAttack(APawn* Player, float LungeSpeed)
 {
 	Strike = FStrike();
-	CountStat(EKPStat::MeleeSwings);
+	RecordStat(EKPStat::MeleeSwings);
 	ACharacter* Hero = Cast<ACharacter>(Player);
 	if (Hero && LungeSpeed > 0.f) Hero->LaunchCharacter(Hero->GetActorForwardVector().GetSafeNormal2D() * LungeSpeed, true, false);
 }
@@ -273,8 +273,8 @@ void AKPGameMode::StrikeEnemy(AKPEnemy* Enemy, float Damage, APawn* Player, floa
 	Contact.bKill = !IsEnemyAlive(Enemy);
 	if (!Contact.bKill && Knockback > 0.f) Enemy->Knockback(EnemyAt - Player->GetActorLocation(), Knockback);
 
-	if (Strike.Hits == 0) CountStat(EKPStat::MeleeSwingsHit);
-	CountStat(EKPStat::MeleeHits);
+	if (Strike.Hits == 0) RecordStat(EKPStat::MeleeSwingsHit);
+	RecordStat(EKPStat::MeleeHits);
 	++Strike.Hits;
 	Strike.bKilled |= Contact.bKill;
 	Strike.Contacts.Add(Contact);

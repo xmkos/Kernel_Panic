@@ -171,14 +171,14 @@ public:
 
 	/** Keeps the run in memory while the next map loads. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
-	void StoreCarry();
+	void SaveRunForNextLevel();
 
-	/** Reads back what StoreCarry kept. Also sets the wave, the kills and the picked cards. */
+	/** Reads back what SaveRunForNextLevel kept. Also sets the wave, the kills and the picked cards. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
-	void TakeCarry(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime);
+	void LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime);
 
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
-	void ClearCarry();
+	void ClearSavedRun();
 
 	// ------------------------------------------------------------------------------------------------
 	// Helper nodes: waves and cards
@@ -202,7 +202,7 @@ public:
 
 	/** Takes an enemy out of the wave count. The boss bar moves to the next boss, if there is one. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Waves")
-	void ForgetEnemy(AKPEnemy* Enemy);
+	void RemoveEnemy(AKPEnemy* Enemy);
 
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Waves")
 	bool IsBossWave() const { return Wave > 0 && Wave % WavesPerLevel == 0; }
@@ -235,10 +235,10 @@ public:
 	// ------------------------------------------------------------------------------------------------
 
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Shooting")
-	bool HasRangedWeapon() const { return RangedWeapons.IsValidIndex(Weapon); }
+	bool HasRangedWeapon() const { return RangedWeapons.IsValidIndex(RangedWeapon); }
 
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Shooting")
-	FKPRanged GetRangedStats() const { return HasRangedWeapon() ? RangedWeapons[Weapon] : FKPRanged(); }
+	FKPRanged GetRangedStats() const { return HasRangedWeapon() ? RangedWeapons[RangedWeapon] : FKPRanged(); }
 
 	/** Step 1 of a shot: aims from the shoulder to the crosshair, with soft aim assist. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Shooting")
@@ -275,7 +275,7 @@ public:
 
 	/** Starts one attack: counts it and throws the player forward. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Melee")
-	void BeginSwing(APawn* Player, float LungeSpeed);
+	void StartMeleeAttack(APawn* Player, float LungeSpeed);
 
 	/** Living enemies in front of the player, inside the reach (cm) and the arc of a swing. */
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Kernel Panic|Melee")
@@ -389,7 +389,7 @@ public:
 
 	/** Camera shake from 0 to 1. Kick: the direction in which the camera jumps. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Feedback")
-	void AddTrauma(float Amount, const FVector& Kick = FVector::ZeroVector);
+	void AddCameraShake(float Amount, const FVector& Kick = FVector::ZeroVector);
 
 	/** Red edges, shake and sound. Small hits are collected, so touching an enemy does not shake every frame. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Feedback")
@@ -443,7 +443,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") float GetMeleeInterval() const; // seconds between two swings
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") float GetRunTime() const;
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") static double RealNow(); // keeps running during pause and hit-stop
-	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") FString GetWeaponName() const { return HasRangedWeapon() ? RangedWeapons[Weapon].Name : TEXT("none"); }
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") FString GetWeaponName() const { return HasRangedWeapon() ? RangedWeapons[RangedWeapon].Name : TEXT("none"); }
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") FString GetMeleeWeaponName() const { return HasMeleeWeapon() ? MeleeWeapons[MeleeWeapon].Name : TEXT("none"); }
 
 	// The wave number keeps counting over all levels, so the game gets harder.
@@ -460,7 +460,7 @@ public:
 	float GetRestartTimeLeft() const;
 	const FString& GetFailureReason() const { return FailureReason; }
 	AKPEnemy* GetBoss() const { return Boss.Get(); }
-	int32 GetRangedWeapon() const { return Weapon; }
+	int32 GetRangedWeapon() const { return RangedWeapon; }
 	int32 GetMeleeWeapon() const { return MeleeWeapon; }
 	FString BestCard() const; // first weapon card, else the first card, else "none"
 	int32 NumUpgrades() const { return Cards.Num(); }
@@ -479,12 +479,12 @@ public:
 	// Statistics of the run
 	// ------------------------------------------------------------------------------------------------
 
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountStat(EKPStat Which, int32 Amount = 1);
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountPlayerDamage(EKPDmgSrc Source, float Amount) { Stats.DamageTaken[(int32)Source] += Amount; }
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountCoreDamage(EKPDmgSrc Source, float Amount) { Stats.CoreDamage[(int32)Source] += Amount; }
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountKill(EKPEnemyType Type) { ++Kills; ++Stats.KillsByType[(int32)Type]; }
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountWaveEnd();
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void CountPick(int32 CardIndex);
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordStat(EKPStat Which, int32 Amount = 1);
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordPlayerDamage(EKPDmgSrc Source, float Amount) { Stats.DamageTaken[(int32)Source] += Amount; }
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordCoreDamage(EKPDmgSrc Source, float Amount) { Stats.CoreDamage[(int32)Source] += Amount; }
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordKill(EKPEnemyType Type) { ++Kills; ++Stats.KillsByType[(int32)Type]; }
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordWaveEnd();
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void RecordCard(int32 CardIndex);
 
 	/** Stops the run clock, writes the run to Saved/Analytics and updates the best-runs list. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Stats") void SaveRunResult(const FString& Result, bool bWon);
@@ -518,7 +518,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tables") TArray<FKPHazardStats> HazardStats; // one row per EKPHazard
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tables") TArray<FKPStrain> Strains;          // row 0 = no strain
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tables") float EnemyHealthPerWave = 0.15f;   // 0.15 = +15% per wave
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tables") int32 FinalWave = 4;                // the run is won after this wave
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tables") int32 FinalWave = 12;                // the run is won after this wave
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Assets") TArray<TObjectPtr<USoundBase>> Sounds; // one row per EKPSfx
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Assets") TObjectPtr<UStaticMesh> HeroMesh;
@@ -573,10 +573,10 @@ public:
 	// ------------------------------------------------------------------------------------------------
 
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Wave = 0;
-	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Alive = 0;       // enemies left in this wave
+	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 EnemiesAlive = 0;       // enemies left in this wave
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Kills = 0;
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Kit = -1;        // -1 = not chosen, 0 = ranged, 1 = close
-	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Weapon = 0;      // row in RangedWeapons, -1 = empty slot
+	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 RangedWeapon = 0;      // row in RangedWeapons, -1 = empty slot
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 MeleeWeapon = 0; // row in MeleeWeapons, -1 = empty slot
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 Strain = 0;             // row in Strains
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") int32 StartRangedWeapon = 0;  // row in RangedWeapons, for kit 0
@@ -634,7 +634,8 @@ public:
 	int32 ComboStep = 0;         // last step of the melee combo, 0 = none
 	double DashGraceUntil = 0.0; // the player takes no damage until then
 
-	EKPHazard Hazard = EKPHazard::None;
+	/** The hazard that runs now: warning or live. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "State") EKPHazard Hazard = EKPHazard::None;
 	double HazardNextAt = -1.0;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<AKPFx>> FxPool;

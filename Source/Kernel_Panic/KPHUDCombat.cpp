@@ -69,7 +69,7 @@ void AKPHUD::DrawRunInfo()
 	const bool bNarrow = ScreenWidth < NarrowScreen;
 	const float Y = bNarrow ? 116.f : 28.f;
 	const FString Info = FString::Printf(TEXT("WAVE %d/%d   /   %02d alive   /   %d kills   /   %s"),
-		AKPGameMode::WaveInLevel(Game->Wave), AKPGameMode::WavesPerLevel, Game->Alive, Game->Kills, *Clock(Game->GetRunTime()));
+		AKPGameMode::WaveInLevel(Game->Wave), AKPGameMode::WavesPerLevel, Game->EnemiesAlive, Game->Kills, *Clock(Game->GetRunTime()));
 	Label(Info, Margin, Y, 16.f, White, ScreenWidth - 2.f * Margin);
 	Label(TEXT("ESC / P  pause"), Margin, Y + 25.f, 13.f, Muted);
 

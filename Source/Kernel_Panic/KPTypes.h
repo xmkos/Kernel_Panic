@@ -37,7 +37,7 @@ inline EKPDmgSrc DmgSrcOf(EKPEnemyType T) { return (EKPDmgSrc)(uint8)T; }
 UENUM(BlueprintType)
 enum class EKPDealt : uint8 { Ranged, Melee, Chain, Firewall, Hazard, Other, Count UMETA(Hidden) };
 
-// Plain counters of the run analytics (AKPGameMode::CountStat).
+// Plain counters of the run analytics (AKPGameMode::RecordStat).
 UENUM(BlueprintType)
 enum class EKPStat : uint8 { ShotsFired, ShotHits, AssistedShots, MeleeSwings, MeleeHits, MeleeSwingsHit, FirewallUses, SurgeUses, HeatEvents, ClockEvents, AbilityLocks, Count UMETA(Hidden) };
 

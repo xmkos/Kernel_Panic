@@ -36,7 +36,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Game mode"), GM) || !TestNotNull(TEXT("Controller"), PC) || !PC->GetPawn()) return false;
 	GM->StartRun();
 	GM->Stats.bWritten = true; // Synthetic combat must not enter the player's run analytics.
-	GM->Weapon = 0; GM->MeleeWeapon = 0; // the ranged kit leaves the melee slot empty; this test needs both weapons
+	GM->RangedWeapon = 0; GM->MeleeWeapon = 0; // the ranged kit leaves the melee slot empty; this test needs both weapons
 	APawn* Pawn = PC->GetPawn();
 	const FVector Original = Pawn->GetActorLocation();
 	const FRotator OriginalRotation = Pawn->GetActorRotation();
@@ -81,7 +81,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 		if (E) { E->Init(Type, 1); E->SetActorTickEnabled(false); }
 		return E;
 	};
-	GM->Alive = 20; // synthetic kills below must not look like a cleared wave
+	GM->EnemiesAlive = 20; // synthetic kills below must not look like a cleared wave
 	GM->MeleeDamage = 1.f;
 	GM->MeleeWeapon = 2; // Pointer: dash damages everything within 110 cm of the line once, not the enemy 300 cm to the side
 	AKPEnemy* Dash1 = Put(FVector(300, 0, 0), EKPEnemyType::Tank);
@@ -139,7 +139,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Visibility hit is the imported body"), VisibilityHit.GetComponent(), static_cast<UPrimitiveComponent*>(ShotTarget->Body));
 	GM->Shoot(PC);
 	TestTrue(TEXT("Actual scanner damages the imported enemy"), ShotTarget->GetHealth() < ShotTarget->GetMaxHealth());
-	GM->Weapon = 3; // Burst: one pull = 1 shot counted, 3 packets over time (0.6x each)
+	GM->RangedWeapon = 3; // Burst: one pull = 1 shot counted, 3 packets over time (0.6x each)
 	const float BurstStart = ShotTarget->GetHealth();
 	const int32 Fired = GM->Stats.Get(EKPStat::ShotsFired);
 	GM->Shoot(PC);
@@ -148,17 +148,17 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	for (int32 i = 0; i < 2; ++i) { GM->BurstNextAt = 0.0; GM->TickBurst(PC); }
 	TestEqual(TEXT("Burst deals its 3 hits over time"), ShotTarget->GetHealth(), BurstStart - 3.f * GM->ShotDamage * 0.6f, 0.01f);
 	TestEqual(TEXT("Burst counts one shot per pull"), GM->Stats.Get(EKPStat::ShotsFired), Fired + 1);
-	GM->Weapon = 0;
+	GM->RangedWeapon = 0;
 	GM->BurstLeft = 0;
 	ShotTarget->Destroy();
 	Pawn->SetActorLocationAndRotation(Original, OriginalRotation);
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
 	for (int32 i = 0; i < GM->RangedWeapons.Num(); ++i)
 	{
-		GM->Weapon = i;
+		GM->RangedWeapon = i;
 		GM->Shoot(PC);
 	}
-	GM->Weapon = 0;
+	GM->RangedWeapon = 0;
 	GM->BurstLeft = 0;
 	for (int32 i = 0; i < GM->MeleeWeapons.Num(); ++i)
 	{
@@ -185,7 +185,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	}
 	TestFalse(TEXT("Offers never hold two weapon cards or a held weapon's card"), bBadOffer);
 	// Weighted offers: cards matching the start kit show up clearly more often, and holding a non-default melee weapon makes other melee cards rarer.
-	GM->Weapon = 0;
+	GM->RangedWeapon = 0;
 	GM->MeleeWeapon = 0;
 	auto CountCards = [&](int32 InKit, TFunction<bool(int32)> Match)
 	{
@@ -206,7 +206,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Holding a melee weapon makes other melee cards rarer"), CountCards(0, IsMeleeWeapon) < MeleeBefore * 0.8f);
 	GM->bChoosingUpgrade = false;
 	UGameplayStatics::SetGamePaused(GM, false);
-	GM->Weapon = 0;
+	GM->RangedWeapon = 0;
 	GM->MeleeWeapon = 0;
 	GM->SpawnCore(Pawn);
 	if (!TestNotNull(TEXT("Core created before firewall"), GM->GetCore())) return false;
@@ -292,7 +292,7 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	};
 	AKPEnemy* Far = Put(Camera + Look.Vector() * 1000.f); // on the crosshair
 	if (!TestNotNull(TEXT("Target spawned"), Far)) return false;
-	GM->Alive = 20; // synthetic hits must not look like a cleared wave
+	GM->EnemiesAlive = 20; // synthetic hits must not look like a cleared wave
 	auto Swing = [&]() // melee damage dealt to a fresh target in Blade reach (it would also stand on the Scanner's line, so it lives only for the swing)
 	{
 		AKPEnemy* Near = Put(Origin + FVector(150, 0, 0));
@@ -359,7 +359,7 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	GM->bChoosingUpgrade = false;
 	UGameplayStatics::SetGamePaused(GM, false);
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
-	GM->Weapon = 0; GM->MeleeWeapon = 0;
+	GM->RangedWeapon = 0; GM->MeleeWeapon = 0;
 	Far->Destroy();
 	Pawn->SetActorLocationAndRotation(Original, OriginalRotation);
 	return !HasAnyErrors();
@@ -453,7 +453,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	GM->DashGraceUntil = 0.0; // the Feedback test dashes just before and leaves the Pointer i-frames (world time, frozen by its time dilation): HurtPlayer would ignore the Ring
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
 	UGameplayStatics::SetGamePaused(GM, false);
-	GM->Weapon = 0; GM->MeleeWeapon = 0;
+	GM->RangedWeapon = 0; GM->MeleeWeapon = 0;
 	APawn* Pawn = PC->GetPawn();
 	const FVector Original = Pawn->GetActorLocation();
 	const FRotator OriginalRotation = Pawn->GetActorRotation();
@@ -468,7 +468,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 		if (Boss) { Boss->SetActorTickEnabled(false); Boss->SetActorLocation(At); }
 		return Boss;
 	};
-	GM->Alive = 20; // synthetic kills must not look like a cleared wave
+	GM->EnemiesAlive = 20; // synthetic kills must not look like a cleared wave
 	Clear();
 
 	// (1) Thresholds: 60% = phase 2 and one group of 3; one hit 100% -> 20% = phase 3 look and still one group.
@@ -519,7 +519,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 
 	// (4) Core Hook: one melee hit or two ranged hits break the anchor; core damage <= 24, 0 under the Firewall.
 	Clear();
-	GM->Alive = 20;
+	GM->EnemiesAlive = 20;
 	Pawn->SetActorLocationAndRotation(Origin, FRotator::ZeroRotator);
 	if (!GM->GetCore()) GM->SpawnCore(Pawn);
 	if (!TestNotNull(TEXT("Core"), GM->GetCore())) return false;
@@ -535,11 +535,11 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	GM->MeleeDamage = 4.f;
 	AKPEnemy* Anchor = Hook();
 	if (!TestNotNull(TEXT("Core Hook spawns its anchor"), Anchor)) return false;
-	TestTrue(TEXT("The anchor is not a wave enemy"), Anchor->bIsHookAnchor && GM->Alive == 21);
+	TestTrue(TEXT("The anchor is not a wave enemy"), Anchor->bIsHookAnchor && GM->EnemiesAlive == 21);
 	Anchor->SetActorLocation(Origin + FVector(150, 0, 0));
 	GM->Melee(Pawn);
 	TestTrue(TEXT("One melee hit breaks the anchor"), Broken(Anchor));
-	TestEqual(TEXT("The anchor is neither counted nor a kill"), GM->Alive, 21);
+	TestEqual(TEXT("The anchor is neither counted nor a kill"), GM->EnemiesAlive, 21);
 	Run(1);
 	TestTrue(TEXT("A broken anchor ends the hook"), B->Attack == ERootkitAttack::None);
 	Anchor = Hook();
@@ -571,7 +571,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 
 	// (5) Death: children removed, boss counted exactly once after the 2 s sequence.
 	Clear();
-	GM->Alive = 20;
+	GM->EnemiesAlive = 20;
 	GM->Boss.Reset();
 	B = Spawn(Origin + FVector(0, -3000, 0));
 	if (!TestNotNull(TEXT("Fifth Rootkit spawned"), B)) return false;
@@ -582,20 +582,107 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	GM->DealEnemyDamage(B, 1000000.f, PC, Pawn);
 	TestTrue(TEXT("Boss is dead for shots and hazards at once"), B->IsDead());
 	TestEqual(TEXT("Its children are gone"), Rushers(), 0);
-	TestEqual(TEXT("Only the boss is still counted during the death sequence"), GM->Alive, 21);
+	TestEqual(TEXT("Only the boss is still counted during the death sequence"), GM->EnemiesAlive, 21);
 	TestEqual(TEXT("No kill yet"), GM->Kills, Kills);
 	for (int32 i = 0; i < 4; ++i) if (IsValid(B)) B->TickRootkitDeath(0.5f);
-	TestEqual(TEXT("Boss removal counted once"), GM->Alive, 20);
+	TestEqual(TEXT("Boss removal counted once"), GM->EnemiesAlive, 20);
 	TestEqual(TEXT("Boss kill counted once"), GM->Kills, Kills + 1);
 	B->Die(true);
-	TestEqual(TEXT("A second removal does nothing"), GM->Alive, 20);
+	TestEqual(TEXT("A second removal does nothing"), GM->EnemiesAlive, 20);
 	TestNull(TEXT("The boss bar target is cleared"), GM->GetBoss());
 
 	Clear();
-	GM->Alive = 0;
+	GM->EnemiesAlive = 0;
 	GM->Boss.Reset();
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
 	Pawn->SetActorLocationAndRotation(Original, OriginalRotation);
+	return !HasAnyErrors();
+}
+
+// Every virus strain really changes the game, and the numbers of the table reach the enemies.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKPStrains, "KernelPanic.Combat.Strains",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FKPStrains::RunTest(const FString& Parameters)
+{
+	UWorld* World = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) { World = Context.World(); break; }
+	AKPGameMode* GM = World ? World->GetAuthGameMode<AKPGameMode>() : nullptr;
+	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!TestNotNull(TEXT("Game mode"), GM) || !TestNotNull(TEXT("Controller"), PC) || !PC->GetPawn()) return false;
+	GM->StartRun();
+	GM->Stats.bWritten = true;
+	GM->EnemiesAlive = 50; // synthetic kills must not look like a cleared wave
+	APawn* Pawn = PC->GetPawn();
+	const FVector Original = Pawn->GetActorLocation();
+	const FVector Origin(10000, 10000, 1000);
+	Pawn->SetActorLocation(Origin);
+	TestEqual(TEXT("Tests run without a strain"), GM->Strain, 0);
+
+	auto Find = [&](EKPStrainRule Rule) { return GM->Strains.IndexOfByPredicate([&](const FKPStrain& Row) { return Row.Rule == Rule; }); };
+	auto Put = [&](EKPEnemyType Type, const FVector& Offset)
+	{
+		AKPEnemy* Enemy = World->SpawnActor<AKPEnemy>(Origin + Offset, FRotator::ZeroRotator);
+		if (Enemy) { Enemy->Init(Type, 1); Enemy->SetActorTickEnabled(false); }
+		return Enemy;
+	};
+	auto CountOf = [&](UClass* Class) { int32 Found = 0; for (TActorIterator<AActor> It(World, Class); It; ++It) Found += IsValid(*It); return Found; };
+	const FVector Away(3000, 0, 0);
+
+	// The numbers of the table: health and the size of a wave.
+	for (int32 Row = 0; Row < GM->Strains.Num(); ++Row)
+	{
+		GM->Strain = Row;
+		AKPEnemy* Tank = Put(EKPEnemyType::Tank, Away);
+		if (!TestNotNull(TEXT("Tank spawned"), Tank)) return false;
+		TestEqual(GM->Strains[Row].Name + TEXT(": health of a tank"), Tank->GetHealth(), GM->EnemyStats[(int32)EKPEnemyType::Tank].Health * GM->Strains[Row].HealthFactor, 0.01f);
+		Tank->Destroy();
+	}
+
+	// Trojan: a dead tank leaves three small rushers.
+	GM->Strain = Find(EKPStrainRule::TanksSplit);
+	const int32 Before = CountOf(AKPEnemy::StaticClass());
+	GM->DealEnemyDamage(Put(EKPEnemyType::Tank, Away), 1000.f, PC, Pawn);
+	TestEqual(TEXT("Trojan: three rushers come out of a tank"), CountOf(AKPEnemy::StaticClass()) - Before, 3);
+	for (TActorIterator<AKPEnemy> It(World); It; ++It) It->Destroy();
+
+	// Logic Bomb: a dead virus leaves a bomb, and the bomb hurts the others.
+	GM->Strain = Find(EKPStrainRule::DeadExplode);
+	AKPEnemy* Witness = Put(EKPEnemyType::Boss, Away + FVector(200, 0, 0));
+	const float WitnessHealth = Witness ? Witness->GetHealth() : 0.f;
+	GM->DealEnemyDamage(Put(EKPEnemyType::Rusher, Away), 1000.f, PC, Pawn);
+	if (TestEqual(TEXT("Logic Bomb: one bomb"), CountOf(GM->LogicBombClass), 1))
+	{
+		TActorIterator<AActor> Bomb(World, GM->LogicBombClass);
+		Bomb->ProcessEvent(Bomb->FindFunctionChecked(TEXT("Explode")), nullptr);
+	}
+	TestTrue(TEXT("Logic Bomb: the bomb hurts other viruses"), Witness && Witness->GetHealth() < WitnessHealth);
+
+	// Leech: a hit on the core heals the viruses, but not all the time.
+	GM->Strain = Find(EKPStrainRule::CoreHitHeals);
+	GM->StrainRuleReadyAt = 0.0;
+	GM->FirewallUntil = -1.0;
+	const float Hurt = Witness ? Witness->GetHealth() : 0.f;
+	GM->HurtCore(1.f, EKPDmgSrc::Other);
+	const float Healed = Witness ? Witness->GetHealth() : 0.f;
+	TestTrue(TEXT("Leech: the virus heals"), Healed > Hurt);
+	GM->HurtCore(1.f, EKPDmgSrc::Other);
+	TestEqual(TEXT("Leech: not twice at once"), Witness ? Witness->GetHealth() : 0.f, Healed);
+	if (Witness) Witness->Destroy();
+
+	// Short Circuit: a hit on the player starts the hazard.
+	GM->Strain = Find(EKPStrainRule::HurtIsHazard);
+	GM->StrainRuleReadyAt = 0.0;
+	GM->Hazard = EKPHazard::None;
+	GM->HurtPlayer(1.f, EKPDmgSrc::Other, Origin);
+	TestTrue(TEXT("Short Circuit: the hazard starts"), GM->Hazard != EKPHazard::None);
+
+	GM->Strain = 0;
+	GM->EnemiesAlive = 0;
+	GM->PlayerHealth = GM->PlayerMaxHealth;
+	GM->CoreHealth = GM->CoreMaxHealth;
+	Pawn->SetActorLocation(Original);
 	return !HasAnyErrors();
 }
 
@@ -615,7 +702,6 @@ public:
 		AKPGameMode* GM = World ? World->GetAuthGameMode<AKPGameMode>() : nullptr;
 		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 		if (!GM || !PC || !PC->GetPawn() || GM->bCarryPending) return false;
-		GM->FinalWave = 12;
 		if (GM->IsRunLost()) { Test->AddError(TEXT("The run was lost: ") + GM->GetFailureReason()); return true; }
 		if (GM->IsRunWon())
 		{
@@ -633,7 +719,7 @@ public:
 		if (Now < NextAt) return false;
 		NextAt = Now + 0.15;
 		if (GM->bChoosingUpgrade) { GM->ChooseUpgrade(LastWave % 3); return false; }
-		if (GM->Alive <= 0) return false; // waiting for the next wave
+		if (GM->EnemiesAlive <= 0) return false; // waiting for the next wave
 		if (AKPEnemy* Boss = GM->GetBoss()) Bosses.Add((int32)Boss->Type);
 		if (GM->Hazard == EKPHazard::Clock) Hazards.Add((int32)EKPHazard::Clock);
 		else if (GM->Hazard != EKPHazard::None) Hazards.Add(AKPGameMode::LevelOf(GM->Wave) + 10);
@@ -643,11 +729,11 @@ public:
 		FoughtWave = LastWave;
 		if (Now >= FightUntil) { GM->DebugKillAll(); return false; }
 		// Fight for real with every weapon in turn.
-		const int32 R = GM->Weapon, M = GM->MeleeWeapon;
-		GM->Weapon = Step % GM->RangedWeapons.Num(); GM->Shoot(PC, false);
+		const int32 R = GM->RangedWeapon, M = GM->MeleeWeapon;
+		GM->RangedWeapon = Step % GM->RangedWeapons.Num(); GM->Shoot(PC, false);
 		GM->MeleeWeapon = Step % GM->MeleeWeapons.Num(); GM->Melee(PC->GetPawn());
 		if (Step % 20 == 5 && GM->GetCore()) GM->ActivateFirewall(PC->GetPawn());
-		GM->Weapon = R; GM->MeleeWeapon = M;
+		GM->RangedWeapon = R; GM->MeleeWeapon = M;
 		++Step;
 		return false;
 	}
