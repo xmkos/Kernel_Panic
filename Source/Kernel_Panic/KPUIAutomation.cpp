@@ -134,9 +134,22 @@ namespace
 				break;
 			case 10:
 				Capture(TEXT("boss-locks"));
+				Shots = GM->GetStats().ShotsFired;
+				Swings = GM->GetStats().MeleeSwings;
+				Tap(EKeys::LeftMouseButton);
 				Due = Now + 0.3;
 				break;
 			case 11:
+				if (MeleeKeys < 3) // real mouse and keyboard: left click shoots, right click and F swing
+				{
+					if (MeleeKeys == 0) Test->TestTrue(TEXT("Left mouse shoots"), GM->GetStats().ShotsFired > Shots);
+					else Test->TestEqual(MeleeKeys == 1 ? TEXT("Right mouse swings") : TEXT("F swings"), GM->GetStats().MeleeSwings, Swings + MeleeKeys);
+					GM->MeleeWeapon = MeleeKeys < 2 ? 0 : -1;
+					if (MeleeKeys < 2) Tap(MeleeKeys == 0 ? EKeys::RightMouseButton : EKeys::F);
+					++MeleeKeys;
+					Due = Now + 1.2;
+					return false;
+				}
 				{
 					TArray<AKPEnemy*> Enemies;
 					for (TActorIterator<AKPEnemy> It(World); It; ++It) Enemies.Add(*It);
@@ -152,11 +165,11 @@ namespace
 				break;
 			case 13:
 				if (const AKPHUD* HUD = Cast<AKPHUD>(PC->GetHUD())) Test->TestEqual(TEXT("Upgrade screen shows three cards"), HUD->NumCards(), 3);
-				Tap(EKeys::One);
+				Tap(EKeys::Two);
 				Due = Now + 0.3;
 				break;
 			case 14:
-				Test->TestFalse(TEXT("1 chooses upgrade"), GM->bChoosingUpgrade);
+				Test->TestFalse(TEXT("2 chooses upgrade"), GM->bChoosingUpgrade);
 				Test->TestEqual(TEXT("Upgrade counted"), GM->GetUpgradesTaken(), 1);
 				GM->HurtPlayer(100000.f);
 				Due = Now + 0.4;
@@ -171,6 +184,11 @@ namespace
 				Test->TestEqual(TEXT("Failure stats freeze elapsed time"), GM->GetRunTime(), PausedRunTime);
 				GM->TogglePause();
 				Test->TestFalse(TEXT("Failure cannot pause the reboot"), GM->IsRunPaused());
+				Tap(EKeys::R);
+				Due = Now + 3.0; // the automatic reboot needs 10 s
+				break;
+			case 17:
+				Test->TestTrue(TEXT("R restarts on the briefing"), !GM->IsRunLost() && !GM->HasStarted());
 				return true;
 			}
 			++Step;
@@ -179,6 +197,7 @@ namespace
 	private:
 		FAutomationTestBase* Test;
 		int32 Step = 0;
+		int32 Shots = 0, Swings = 0, MeleeKeys = 0;
 		bool bKitTried = false;
 		double Due, Timeout;
 		FKey ReleaseKey;

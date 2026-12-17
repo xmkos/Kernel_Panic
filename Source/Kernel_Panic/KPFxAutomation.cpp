@@ -15,7 +15,10 @@ bool FKPFxGeometry::RunTest(const FString& Parameters)
 	for (const FWorldContext& Context : GEngine->GetWorldContexts())
 		if (Context.WorldType == EWorldType::Editor) { World = Context.World(); break; }
 	if (!TestNotNull(TEXT("Editor world"), World)) return false;
-	AKPFx* Fx = World->SpawnActor<AKPFx>();
+	FEditorScriptExecutionGuard AllowBlueprints; // the effect logic is a Blueprint and this test runs in the editor world
+	UClass* FxClass = LoadClass<AKPFx>(nullptr, TEXT("/Game/KernelPanic/Blueprints/BP_KPFx.BP_KPFx_C"));
+	if (!TestNotNull(TEXT("BP_KPFx loads"), FxClass)) return false;
+	AKPFx* Fx = World->SpawnActor<AKPFx>(FxClass);
 	if (!TestNotNull(TEXT("Effect spawned"), Fx)) return false;
 	auto* Arc = Fx->FindComponentByClass<UProceduralMeshComponent>();
 	auto* Mesh = Fx->FindComponentByClass<UStaticMeshComponent>();

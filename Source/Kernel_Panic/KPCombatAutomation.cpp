@@ -1,7 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "UObject/Stack.h"
 #include "KPGameMode.h"
 #include "KPFx.h"
-#include "KPShockwave.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -175,11 +175,11 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	bool bBadOffer = false;
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GM->OfferUpgrades();
+		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame
 		int32 WeaponCards = 0;
 		for (int32 U : GM->UpgradeOffer)
 		{
-			WeaponCards += AKPGameMode::UpgradeKind(U) <= EKPCardKind::Melee;
+			WeaponCards += GM->UpgradeKind(U) <= EKPCardKind::Melee;
 			bBadOffer |= U == 15 || U == 16; // the held weapons' cards
 		}
 		bBadOffer |= WeaponCards > 1;
@@ -194,13 +194,13 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 		int32 Count = 0;
 		for (int32 n = 0; n < 600; ++n)
 		{
-			GM->OfferUpgrades();
+			GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame
 			for (int32 U : GM->UpgradeOffer) Count += Match(U);
 		}
 		return Count;
 	};
-	auto IsMeleeBuild = [](int32 U) { return AKPGameMode::UpgradeAffinity(U) == 2; };
-	auto IsMeleeWeapon = [](int32 U) { return AKPGameMode::UpgradeKind(U) == EKPCardKind::Melee; };
+	auto IsMeleeBuild = [GM](int32 U) { return GM->UpgradeAffinity(U) == 2; };
+	auto IsMeleeWeapon = [GM](int32 U) { return GM->UpgradeKind(U) == EKPCardKind::Melee; };
 	TestTrue(TEXT("Close kit offers melee-build cards more often"), CountCards(1, IsMeleeBuild) > CountCards(0, IsMeleeBuild) * 1.3f);
 	const int32 MeleeBefore = CountCards(0, IsMeleeWeapon);
 	GM->MeleeWeapon = 1;
@@ -244,7 +244,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 			const FVector Front = Pawn->GetActorForwardVector();
 			const FVector Right = Pawn->GetActorRightVector();
 			const FVector Center = GM->GetCore()->GetActorLocation();
-			AKPShockwave* Wave = World->SpawnActor<AKPShockwave>(Center - FVector(0, 0, 110.f), FRotator::ZeroRotator);
+			AActor* Wave = World->SpawnActor<AActor>(GM->ShockwaveClass, Center - FVector(0, 0, 110.f), FRotator::ZeroRotator);
 			if (Wave) { Wave->Tick(0.35f); Wave->SetActorTickEnabled(false); }
 			GM->SpawnEnemy(EKPEnemyType::Boss, Center + Front * 500.f);
 			const FVector Muzzle = Pawn->GetActorLocation() + FVector(0, 0, 50.f);
@@ -329,17 +329,17 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	bool bMeleeKitPity = true, bRangedKitPity = true;
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GM->OfferUpgrades(); // close kit: ranged slot empty
+		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame // close kit: ranged slot empty
 		bool bHas = false;
-		for (int32 U : GM->UpgradeOffer) bHas |= AKPGameMode::UpgradeKind(U) == EKPCardKind::Ranged;
+		for (int32 U : GM->UpgradeOffer) bHas |= GM->UpgradeKind(U) == EKPCardKind::Ranged;
 		bRangedKitPity &= bHas;
 	}
 	GM->ApplyKit(0);
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GM->OfferUpgrades(); // ranged kit: melee slot empty
+		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame // ranged kit: melee slot empty
 		bool bHas = false;
-		for (int32 U : GM->UpgradeOffer) bHas |= AKPGameMode::UpgradeKind(U) == EKPCardKind::Melee;
+		for (int32 U : GM->UpgradeOffer) bHas |= GM->UpgradeKind(U) == EKPCardKind::Melee;
 		bMeleeKitPity &= bHas;
 	}
 	TestTrue(TEXT("Offer after wave 2 holds a ranged weapon card (close kit)"), bRangedKitPity);
@@ -598,5 +598,73 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
 	Pawn->SetActorLocationAndRotation(Original, OriginalRotation);
 	return !HasAnyErrors();
+}
+
+// Full run through the Blueprints: 12 waves, 3 maps (carry-over), 3 bosses, every weapon, every hazard kind. Run it alone in a fresh game.
+class FKPFullRunDriver : public IAutomationLatentCommand
+{
+public:
+	explicit FKPFullRunDriver(FAutomationTestBase* InTest) : Test(InTest) {}
+	virtual bool Update() override
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (Began < 0.0) Began = Now;
+		if (Now - Began > 240.0) { Test->AddError(FString::Printf(TEXT("Full run timed out at wave %d on %d maps"), LastWave, Maps.Num())); return true; }
+		UWorld* World = nullptr;
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			if (Context.WorldType == EWorldType::Game) { World = Context.World(); break; }
+		AKPGameMode* GM = World ? World->GetAuthGameMode<AKPGameMode>() : nullptr;
+		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		if (!GM || !PC || !PC->GetPawn() || GM->bCarryPending) return false;
+		GM->FinalWave = 12;
+		if (GM->IsRunLost()) { Test->AddError(TEXT("The run was lost: ") + GM->GetFailureReason()); return true; }
+		if (GM->IsRunWon())
+		{
+			Test->TestEqual(TEXT("Won on the last wave"), GM->Wave, 12);
+			Test->TestEqual(TEXT("Every pick survived both map changes"), GM->PickIdx.Num(), 11);
+			Test->TestEqual(TEXT("All three maps were played"), Maps.Num(), 3);
+			Test->TestEqual(TEXT("A hazard ran on each map"), Hazards.Num(), 3);
+			Test->TestTrue(TEXT("The CPU map ran the clock edge"), Hazards.Contains(3));
+			Test->TestEqual(TEXT("All three bosses came"), Bosses.Num(), 3);
+			return true;
+		}
+		if (!GM->HasStarted()) { GM->StartRun(0); return false; }
+		GM->PlayerHealth = GM->PlayerMaxHealth; GM->CoreHealth = GM->CoreMaxHealth; // stay alive without the god flag, so damage code runs
+		LastWave = GM->Wave;
+		if (Now < NextAt) return false;
+		NextAt = Now + 0.15;
+		if (GM->bChoosingUpgrade) { GM->ChooseUpgrade(LastWave % 3); return false; }
+		if (GM->Alive <= 0) return false; // waiting for the next wave
+		if (AKPEnemy* Boss = GM->GetBoss()) Bosses.Add((int32)Boss->Type);
+		if (GM->HazardKind) Hazards.Add(GM->HazardKind == 3 ? 3 : GM->ComponentOf(GM->Wave) + 10);
+		const FString Map = World->GetMapName();
+		if (!Maps.Contains(Map)) { Maps.Add(Map); GM->DebugHazard(); FightUntil = Now + 9.0; } // a whole hazard event: tell, live, end
+		else if (LastWave != FoughtWave) FightUntil = FMath::Max(FightUntil, Now + 2.0);
+		FoughtWave = LastWave;
+		if (Now >= FightUntil) { GM->DebugKillAll(); return false; }
+		// Fight for real with every weapon in turn.
+		const int32 R = GM->Weapon, M = GM->MeleeWeapon;
+		GM->Weapon = Step % GM->RangedWeapons.Num(); GM->Shoot(PC, false);
+		GM->MeleeWeapon = Step % GM->MeleeWeapons.Num(); GM->Melee(PC->GetPawn());
+		if (Step % 20 == 5 && GM->GetCore()) GM->ActivateFirewall(PC->GetPawn());
+		GM->Weapon = R; GM->MeleeWeapon = M;
+		++Step;
+		return false;
+	}
+private:
+	FAutomationTestBase* Test;
+	TSet<FString> Maps;
+	TSet<int32> Hazards, Bosses;
+	double Began = -1.0, NextAt = 0.0, FightUntil = 0.0;
+	int32 LastWave = 0, FoughtWave = -1, Step = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKPFullRun, "KernelPanic.FullRun",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FKPFullRun::RunTest(const FString& Parameters)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(FKPFullRunDriver(this));
+	return true;
 }
 #endif

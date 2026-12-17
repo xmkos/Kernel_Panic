@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
+#include "KPTypes.h"
 #include "KPEnemy.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -13,18 +14,6 @@ class AKPGameMode;
 
 // Final boss scheduled attacks (Tools/Plans/FINAL_BOSS.md): one committed attack at a time.
 enum class ERkAtk : uint8 { None, Blink, Ring, Lanes, Hook, Fork };
-
-// Hostile process archetypes from the design doc.
-UENUM()
-enum class EKPEnemyType : uint8
-{
-	Rusher, // closes distance on the player fast
-	Ranged, // keeps distance and fires slow bolts
-	Tank,   // slow and tough, goes for the core
-	Boss,      // "Corrupted File": splits into rushers on death
-	Ransomware, // boss: locks one player ability at a time
-	Rootkit     // boss (CPU): five scheduled attacks (Blink Cross, Interrupt Ring, Root Lanes, Core Hook, Fork), three phases. Keep LAST: EKPDmgSrc and KillsByType mirror this order.
-};
 
 UCLASS()
 class KERNEL_PANIC_API AKPEnemy : public ACharacter
@@ -39,18 +28,18 @@ public:
 	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	// Call right after spawning.
-	void Init(EKPEnemyType InType, int32 Wave);
-	bool IsDead() const { return Health <= 0.f; }
-	float GetHealth() const { return Health; }
-	float GetMaxHealth() const { return MaxHealth; }
-	void Knockback(const FVector& Dir, float Strength);
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Init(EKPEnemyType InType, int32 Wave);
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") bool IsDead() const { return Health <= 0.f; }
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetHealth() const { return Health; }
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetMaxHealth() const { return MaxHealth; }
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Knockback(const FVector& Dir, float Strength);
 	// Middle of the visible model (shots and aim assist aim here, not at the feet-level capsule center).
-	FVector GetAimPoint() const;
-	float GetBodyRadius() const;
-	bool IsBossType() const { return Type >= EKPEnemyType::Boss; } // Boss, Ransomware, Rootkit
-	FLinearColor GetColor() const { return BaseColor; }
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") FVector GetAimPoint() const;
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetBodyRadius() const;
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") bool IsBossType() const { return Type >= EKPEnemyType::Boss; } // Boss, Ransomware, Rootkit
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") FLinearColor GetColor() const { return BaseColor; }
 
-	int32 GetRkPhase() const { return RkPhase; } // 1 RESIDENT, 2 FORKED, 3 EXPOSED (HUD)
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") int32 GetRkPhase() const { return RkPhase; } // 1 RESIDENT, 2 FORKED, 3 EXPOSED (HUD)
 
 	// Final boss geometry (cm; Tools/Plans/FINAL_BOSS.md + CPU_LEVEL.md). Pure, so tests need no timing. Anchors: index 0..3 = +X, +Y, -X, -Y at 10 m from the core (the arena centre is the origin).
 	static FVector RkAnchorPos(int32 I) { return FVector(I == 0 ? 1000.f : I == 2 ? -1000.f : 0.f, I == 1 ? 1000.f : I == 3 ? -1000.f : 0.f, 0.f); }
@@ -61,7 +50,7 @@ public:
 	static float RkCoverClip(const FVector& O, const FVector& Dir, float Len); // strip length stopped at a 300x300 cache cover at (+-1000, +-1000)
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
-	EKPEnemyType Type = EKPEnemyType::Rusher;
+	UPROPERTY(BlueprintReadOnly, Category = "Kernel Panic|Enemy") EKPEnemyType Type = EKPEnemyType::Rusher;
 
 private:
 	friend class FKPRootkit;

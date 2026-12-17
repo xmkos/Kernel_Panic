@@ -1,6 +1,4 @@
 #include "KPEnemy.h"
-#include "KPBolt.h"
-#include "KPShockwave.h"
 #include "KPFx.h"
 #include "KPGameMode.h"
 #include "Components/CapsuleComponent.h"
@@ -96,16 +94,13 @@ void AKPEnemy::SetColor(const FLinearColor& C)
 void AKPEnemy::Init(EKPEnemyType InType, int32 Wave)
 {
 	Type = InType;
-	float Size = 0.6f, Speed = 420.f;
-	switch (Type)
-	{
-	case EKPEnemyType::Rusher: Health = 3.f;  Speed = FMath::Min(330.f + Wave * 30.f, 560.f); Size = 0.6f; ContactDps = 10.f + Wave * 1.5f; BaseColor = FLinearColor(1.f, 0.05f, 0.05f); break;
-	case EKPEnemyType::Ranged: Health = 2.f;  Speed = 300.f; Size = 0.5f; ContactDps = 10.f; BaseColor = FLinearColor(0.6f, 0.1f, 1.f); break;
-	case EKPEnemyType::Tank:   Health = 12.f; Speed = 180.f; Size = 1.2f; ContactDps = 15.f; BaseColor = FLinearColor(1.f, 0.45f, 0.f); break;
-	case EKPEnemyType::Boss:   Health = 60.f; Speed = 330.f; Size = 2.2f; ContactDps = 30.f; BaseColor = FLinearColor(0.1f, 1.f, 0.2f); break;
-	case EKPEnemyType::Ransomware: Health = 50.f; Speed = 360.f; Size = 1.8f; ContactDps = 30.f; BaseColor = FLinearColor(1.f, 0.8f, 0.f); break; // own model now: no rest tint, it hid the padlock detail
-	case EKPEnemyType::Rootkit: Health = 84.f; Speed = 300.f; Size = 2.0f; ContactDps = 30.f; BaseColor = FLinearColor(0.6f, 0.8f, 1.f); break; // 84 = 1.4 x Corrupted File
-	}
+	// Numbers: EnemyStats in BP_KPGameMode.
+	const AKPGameMode* GM = GetWorld()->GetAuthGameMode<AKPGameMode>();
+	const FKPEnemyStats S = GM && GM->EnemyStats.IsValidIndex((int32)Type) ? GM->EnemyStats[(int32)Type] : FKPEnemyStats();
+	const float Size = S.Size, Speed = FMath::Min(S.Speed + Wave * S.SpeedPerWave, S.MaxSpeed);
+	Health = S.Health;
+	ContactDps = S.ContactDps + Wave * S.ContactDpsPerWave;
+	BaseColor = S.Color;
 	BodySize = Size;
 	Health *= 1.f + 0.15f * (Wave - 1); // later waves are tougher
 	MaxHealth = Health;
@@ -258,7 +253,7 @@ void AKPEnemy::BossTick(AKPGameMode* GM, APawn* Player, float DeltaTime, bool bT
 			const FRotator Aim = (Player->GetActorLocation() + FVector(0, 0, 30.f) - From).Rotation();
 			FActorSpawnParameters P; P.Owner = this;
 			for (int32 i = -2; i <= 2; ++i)
-				GetWorld()->SpawnActor<AKPBolt>(AKPBolt::StaticClass(), From, Aim + FRotator(0.f, i * 11.f, 0.f), P);
+				GetWorld()->SpawnActor<AActor>(GM->BoltClass, From, Aim + FRotator(0.f, i * 11.f, 0.f), P);
 			GM->PlaySfx(EKPSfx::BoltFire, 0.6f);
 		}
 	}
@@ -629,7 +624,7 @@ void AKPEnemy::SpawnShockwave(AKPGameMode* GM)
 	FHitResult Floor;
 	if (GetWorld()->LineTraceSingleByObjectType(Floor, GetActorLocation(), GetActorLocation() - FVector(0, 0, 1000.f), FCollisionObjectQueryParams(ECC_WorldStatic)))
 		Base = Floor.ImpactPoint;
-	GetWorld()->SpawnActor<AKPShockwave>(AKPShockwave::StaticClass(), Base, FRotator::ZeroRotator);
+	GetWorld()->SpawnActor<AActor>(GM->ShockwaveClass, Base, FRotator::ZeroRotator);
 	GM->OnBossSlam();
 }
 
@@ -700,7 +695,7 @@ void AKPEnemy::Tick(float DeltaTime)
 				const FVector From = GetActorLocation() + FVector(0, 0, 20.f);
 				const FVector Aim = Player->GetActorLocation() + FVector(0, 0, 30.f);
 				FActorSpawnParameters P; P.Owner = this;
-				GetWorld()->SpawnActor<AKPBolt>(AKPBolt::StaticClass(), From, (Aim - From).Rotation(), P);
+				GetWorld()->SpawnActor<AActor>(GM->BoltClass, From, (Aim - From).Rotation(), P);
 				GM->PlaySfx(EKPSfx::BoltFire, 0.4f);
 			}
 		}

@@ -4,9 +4,12 @@
 #include "GameFramework/HUD.h"
 #include "KPHUD.generated.h"
 
+class UFont;
 class UTexture2D;
+struct FSlateFontInfo;
 
-// Resolution-scaled combat HUD and run overlays; icons and card layers are /Game/KernelPanic/UI textures (a missing one draws nothing).
+// C++ shell of the HUD: drawing helpers in 1080-high design units, sharp text and mouse capture (no Blueprint nodes exist for those).
+// The layout, overlays, cards and keys are in /Game/KernelPanic/Blueprints/BP_KPHUD.
 UCLASS()
 class KERNEL_PANIC_API AKPHUD : public AHUD
 {
@@ -14,37 +17,28 @@ class KERNEL_PANIC_API AKPHUD : public AHUD
 
 public:
 	AKPHUD();
-	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-	virtual void DrawHUD() override;
 	int32 NumCards() const { return CardRects.Num(); } // kit / upgrade cards drawn last frame (UI automation)
 
+	UPROPERTY(Transient, BlueprintReadWrite, Category = "Kernel Panic|HUD") TArray<FVector4> CardRects; // x0, y0, x1, y1: kit / upgrade cards in screen pixels, rebuilt every frame they are drawn
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kernel Panic|HUD") TObjectPtr<UFont> UIFont;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kernel Panic|HUD") TObjectPtr<UTexture2D> CardFrame;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kernel Panic|HUD") TObjectPtr<UTexture2D> CardAccent;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Kernel Panic|HUD") TObjectPtr<UTexture2D> CardGlow;
+
+	// All layout is in 1080-high design units; only these primitives touch pixels. Valid only while the HUD draws.
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|HUD") float PixelScale() const; // pixels per design unit, 0 = nothing to draw on
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|HUD") float DesignWidth() const;
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|HUD") float TextWidth(const FString& Text, float Size) const;
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|HUD") void Box(float X, float Y, float Width, float Height, FLinearColor Color);
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|HUD") void Line(float X, float Y, float X2, float Y2, FLinearColor Color, float Thickness = 1.f);
+	// Align: 0 = X is the left edge, 0.5 = the centre, 1 = the right edge. MaxWidth > 0 shrinks long text to fit.
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|HUD") void Label(const FString& Text, float X, float Y, float Size, FLinearColor Color, float MaxWidth = 0.f, float Align = 0.f);
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|HUD") void Picture(UTexture2D* Texture, float X, float Y, float Width, float Height, FLinearColor Color); // a missing texture draws nothing
+
+	// Cursor only while picking a card; otherwise the mouse stays captured for aiming. Does nothing when the state is unchanged.
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|HUD") void SetCursorVisible(bool bVisible, bool bForce = false);
+
 private:
-	void Confirm();
-	void StartWithMouse();
-	void Pause();
-	void Restart(); // R on the lost / won screen
-	void Pick1() { PickCard(0); }
-	void Pick2() { PickCard(1); }
-	void Pick3() { PickCard(2); }
-	void PickCard(int32 Slot);
-	void SetCursorVisible(bool bVisible);
-	TArray<FBox2D> CardRects; // kit / upgrade cards in screen pixels, rebuilt every frame they are drawn
-	int32 HoveredCard = -1;
-	float HoverT[3] = {}; // per-card hover ease 0..1, advanced in real time (the game is paused on the upgrade screen)
-	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Icons; // keyed by icon slug (T_KP_Icon_<slug>)
-	UPROPERTY() TObjectPtr<UTexture2D> CardFrame;
-	UPROPERTY() TObjectPtr<UTexture2D> CardAccent;
-	UPROPERTY() TObjectPtr<UTexture2D> CardGlow;
+	FSlateFontInfo FontFor(float Size) const;
 	bool bCursorShown = false;
-	UPROPERTY() TObjectPtr<UInputComponent> UIInput;
-	UPROPERTY() TObjectPtr<UFont> UIFont;
-	double OverlayOpenedAt = 0.0;
-	int32 LastOverlay = -1;
-	double LastDrawAt = 0.0;
-	float LastHealth = -1.f;
-	float GhostHealth = 0.f;
-	float GhostDelay = 0.f;
-	float LastCoreHealth = -1.f;
-	float CoreWarningLeft = 0.f;
 };
