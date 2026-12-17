@@ -1,4 +1,4 @@
-﻿// Development-only integration check: run KernelPanic.UI.Flow in a fresh game instance.
+// Development-only integration check: run KernelPanic.UI.Flow in a fresh game instance.
 #if WITH_DEV_AUTOMATION_TESTS
 #include "KPGameMode.h"
 #include "KPHUD.h"
@@ -134,16 +134,16 @@ namespace
 				break;
 			case 10:
 				Capture(TEXT("boss-locks"));
-				Shots = GM->GetStats().ShotsFired;
-				Swings = GM->GetStats().MeleeSwings;
+				Shots = GM->Stats.Get(EKPStat::ShotsFired);
+				Swings = GM->Stats.Get(EKPStat::MeleeSwings);
 				Tap(EKeys::LeftMouseButton);
 				Due = Now + 0.3;
 				break;
 			case 11:
 				if (MeleeKeys < 3) // real mouse and keyboard: left click shoots, right click and F swing
 				{
-					if (MeleeKeys == 0) Test->TestTrue(TEXT("Left mouse shoots"), GM->GetStats().ShotsFired > Shots);
-					else Test->TestEqual(MeleeKeys == 1 ? TEXT("Right mouse swings") : TEXT("F swings"), GM->GetStats().MeleeSwings, Swings + MeleeKeys);
+					if (MeleeKeys == 0) Test->TestTrue(TEXT("Left mouse shoots"), GM->Stats.Get(EKPStat::ShotsFired) > Shots);
+					else Test->TestEqual(MeleeKeys == 1 ? TEXT("Right mouse swings") : TEXT("F swings"), GM->Stats.Get(EKPStat::MeleeSwings), Swings + MeleeKeys);
 					GM->MeleeWeapon = MeleeKeys < 2 ? 0 : -1;
 					if (MeleeKeys < 2) Tap(MeleeKeys == 0 ? EKeys::RightMouseButton : EKeys::F);
 					++MeleeKeys;
@@ -170,7 +170,7 @@ namespace
 				break;
 			case 14:
 				Test->TestFalse(TEXT("2 chooses upgrade"), GM->bChoosingUpgrade);
-				Test->TestEqual(TEXT("Upgrade counted"), GM->GetUpgradesTaken(), 1);
+				Test->TestEqual(TEXT("Upgrade counted"), GM->PickedCards.Num(), 1);
 				GM->HurtPlayer(100000.f);
 				Due = Now + 0.4;
 				break;

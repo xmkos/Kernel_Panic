@@ -6,15 +6,27 @@
 #include "KPTypes.h"
 #include "KPEnemy.generated.h"
 
+class AKPFx;
+class AKPGameMode;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
-class AKPFx;
-class AKPGameMode;
 
-// Final boss scheduled attacks (Tools/Plans/FINAL_BOSS.md): one committed attack at a time.
-enum class ERkAtk : uint8 { None, Blink, Ring, Lanes, Hook, Fork };
+// Attacks of the Rootkit. It does one at a time.
+enum class ERootkitAttack : uint8
+{
+	None,
+	Blink, // disappears, comes back somewhere else and hits a cross on the floor
+	Ring,  // a ring runs over the floor, jump over it
+	Lanes, // three lines toward the player
+	Hook,  // drains the core until the player breaks the anchor
+	Fork   // calls three rushers
+};
 
+/**
+ * One enemy. The type decides how it moves and attacks; the numbers are in the EnemyStats table of BP_KPGameMode.
+ * KPEnemy.cpp has all types, KPEnemyRootkit.cpp has the attacks of the last boss.
+ */
 UCLASS()
 class KERNEL_PANIC_API AKPEnemy : public ACharacter
 {
@@ -22,95 +34,165 @@ class KERNEL_PANIC_API AKPEnemy : public ACharacter
 
 public:
 	AKPEnemy();
-	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
-	// Call right after spawning.
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Init(EKPEnemyType InType, int32 Wave);
+	/** Call this right after spawning. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Init(EKPEnemyType NewType, int32 Wave);
+
+	/** Changes the health and the maximum health, for example 0.3 for a weak copy. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void ScaleHealth(float Factor);
+
+	/** Gives back a part of the maximum health, 0..1. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void HealFraction(float Fraction);
+
+	/** Throws the enemy away. Bosses and tanks nearly do not move. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Knockback(const FVector& Direction, float Strength);
+
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") bool IsDead() const { return Health <= 0.f; }
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetHealth() const { return Health; }
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetMaxHealth() const { return MaxHealth; }
-	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Enemy") void Knockback(const FVector& Dir, float Strength);
-	// Middle of the visible model (shots and aim assist aim here, not at the feet-level capsule center).
-	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") FVector GetAimPoint() const;
-	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetBodyRadius() const;
-	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") bool IsBossType() const { return Type >= EKPEnemyType::Boss; } // Boss, Ransomware, Rootkit
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") bool IsBossType() const { return Type >= EKPEnemyType::Boss; }
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") FLinearColor GetColor() const { return BaseColor; }
 
-	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") int32 GetRkPhase() const { return RkPhase; } // 1 RESIDENT, 2 FORKED, 3 EXPOSED (HUD)
+	/** Middle of the visible model. Shots and aim assist aim here. */
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") FVector GetAimPoint() const;
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Enemy") float GetBodyRadius() const;
 
-	// Final boss geometry (cm; Tools/Plans/FINAL_BOSS.md + CPU_LEVEL.md). Pure, so tests need no timing. Anchors: index 0..3 = +X, +Y, -X, -Y at 10 m from the core (the arena centre is the origin).
-	static FVector RkAnchorPos(int32 I) { return FVector(I == 0 ? 1000.f : I == 2 ? -1000.f : 0.f, I == 1 ? 1000.f : I == 3 ? -1000.f : 0.f, 0.f); }
-	static int32 RkPhaseOf(float Hp01) { return Hp01 < 0.33f ? 3 : Hp01 < 0.66f ? 2 : 1; }
-	static int32 RkPickAnchor(const FVector& Player, const FVector& Here, uint8 ClearMask, int32 Roll); // legal = clear, >= 400 cm from the player, not where the boss already stands; -1 = none
-	static bool RkRingSwept(float R0, float R1, float D, float PlayerR) { return !(D + PlayerR < R0 - 30.f || D - PlayerR > R1 + 30.f); } // 60 cm band, radius grew R0 -> R1 this tick
-	static bool RkInStrip(const FVector& P, const FVector& O, const FVector& Dir, float Len, float HalfW, float PlayerR); // XY: strip from O along unit Dir
-	static float RkCoverClip(const FVector& O, const FVector& Dir, float Len); // strip length stopped at a 300x300 cache cover at (+-1000, +-1000)
+	int32 GetPhase() const { return Phase; } // Rootkit: 1, 2 or 3
+
+	// Geometry of the Rootkit attacks, in cm. No state, so the tests can check them alone.
+	static FVector BlinkSpot(int32 Index); // 0..3 = +X, +Y, -X, -Y, 10 m from the core
+	static int32 PhaseForHealth(float HealthFraction) { return HealthFraction < 0.33f ? 3 : HealthFraction < 0.66f ? 2 : 1; }
+	static int32 PickBlinkSpot(const FVector& PlayerAt, const FVector& Here, uint8 FreeSpots, int32 Roll); // FreeSpots: one bit per spot. -1 = no spot is good
+	static bool DidRingCross(float RadiusBefore, float RadiusNow, float Distance, float PlayerRadius);
+	static bool IsInStrip(const FVector& Point, const FVector& Start, const FVector& Direction, float Length, float HalfWidth, float PlayerRadius);
+	static float ClipLaneAtCover(const FVector& Start, const FVector& Direction, float Length); // the big boxes of the CPU map stop a lane
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(BlueprintReadOnly, Category = "Kernel Panic|Enemy") EKPEnemyType Type = EKPEnemyType::Rusher;
 
 private:
-	friend class FKPRootkit;
+	friend class FKPRootkit; // the test of the last boss
+
+	// All types (KPEnemy.cpp)
+	void TickRusher(float DeltaTime);
+	void TickRanged(float DeltaTime);
+	void TickTank(float DeltaTime);
+	void TickCorruptedFile(float DeltaTime);
+	void TickRansomware(float DeltaTime);
+	void ChasePlayerOrCore(float DeltaTime);
+	void HurtPlayerOnTouch(float DeltaTime, float Factor = 1.f);
+	bool AttackCore(float DeltaTime, float Reach);
+	void Slam();
+	void SpawnShockwave();
+	void FireBolt(const FVector& From, const FRotator& Direction);
+	void MoveToward(const FVector& Target);
+	void MoveAwayFrom(const FVector& Target);
+	void JumpIfStuck();
 	void Die(bool bCountAsKill);
-	void MoveToward(const FVector& Target, float Sign = 1.f);
-	void SetColor(const FLinearColor& C);
+	void SetGlow(const FLinearColor& Color);
 
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Mat;
-	UPROPERTY() TObjectPtr<UStaticMesh> TypeMeshes[6]; // indexed by EKPEnemyType
-	FLinearColor RestFlash = FLinearColor::Black;      // emissive tint when not flashing
-	float LockTimer = 4.f;                             // Ransomware: time to next ability lock
-	// Boss pressure so the player can't just run away
-	void BossTick(class AKPGameMode* GM, APawn* Player, float DeltaTime, bool bTouchingPlayer);
-	float DashTimer = 3.f;      // Corrupted File: time to next dash
-	float TelegraphLeft = 0.f;  // >0 = winding up a dash (stands still, glows)
-	float DashLeft = 0.f;       // >0 = dashing (contact hurts more)
-	float FanTimer = 2.5f;      // Ransomware: time to next bolt fan
-	float SlamTimer = 6.f;      // Corrupted File: time to next ground slam (shockwave you must jump)
-	float SlamWindup = 0.f;     // >0 = winding up a slam (stands still, glows)
-	float SecondSlamIn = 0.f;   // >0 = a follow-up ring is queued (below half health)
-	float BodySize = 1.f;       // model scale at rest
-	// --- Rootkit (final boss) ---
-	void RkTick(AKPGameMode* GM, APawn* Player, float Dt);
-	void RkStart(AKPGameMode* GM, APawn* Player, ERkAtk A);
-	void RkEnd(float Recover);
-	void RkBeginDeath();
-	void RkDeathTick(float Dt);
-	void RkPose(float Dt);
-	void RkInitParts();
-	void InitAnchor();
-	bool RkClear(const FVector& P, float R, float HH) const;
-	bool RkCommitted() const { return RkAtk == ERkAtk::Hook || (RkAtk == ERkAtk::Blink && RkAtkT >= 1.f) || (RkAtk == ERkAtk::Ring && RkAtkT >= 1.2f) || (RkAtk == ERkAtk::Lanes && RkAtkT >= 1.1f); }
-	void RkRect(AKPGameMode* GM, const FVector& C, const FVector& Dir, float HL, float HW, bool bSolid, float Life) const; // red floor footprint: outline (tell) or flat slab (impact)
-	void RkDisc(AKPGameMode* GM, const FVector& C, float R, const FLinearColor& Col, float Life) const;
-	float RkFloorZ() const { return GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight(); }
-	ERkAtk RkAtk = ERkAtk::None, RkLast = ERkAtk::None;
-	int32 RkPhase = 1, RkBlinkIdx = -1, RkForceMask = -1; // RkForceMask >= 0: tests replace the blink clearance mask
-	float RkAtkT = 0.f, RkRecover = 2.f, RkWalk = 2.f, RkLookV = 0.f, RkLookRate = 1.f, RkLen[3] = {}, RkFold = 0.f, RkRingR = 0.f, RkHookDealt = 0.f, RkDeadT = 0.f;
-	bool bForkPending = false, bRkHit = false, bRkDying = false, bRemoved = false, bRkMulti = false, bAnchor = false;
-	FVector RkDest = FVector::ZeroVector, RkDir = FVector::ForwardVector, RkOrigin = FVector::ZeroVector, RkSpot[3] = {};
-	int32 RkSpots = 0; // bit i set = RkSpot[i] is a legal spawn disc
-	UPROPERTY() TObjectPtr<AKPEnemy> RkAnchor;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> RkParts[11]; // CrownA..D, Body (= Body), RootA..D, Pins, Kernel
-	UPROPERTY() TObjectPtr<UStaticMesh> RkMesh[11];
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> PartMats;
-	TArray<TWeakObjectPtr<AKPEnemy>> RkKids;
-	TWeakObjectPtr<AKPFx> RkRingFx;
-	float MaxHealth = 1.f;
-	void SpawnShockwave(class AKPGameMode* GM);
-	FLinearColor BaseColor = FLinearColor::Red;       // accent, used for the ranged "about to fire" glow
-	float Health = 3.f;
+	UPROPERTY() TObjectPtr<UStaticMesh> TypeMeshes[6]; // one per EKPEnemyType
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
+	UPROPERTY() TObjectPtr<AKPGameMode> Game;
+	UPROPERTY() TObjectPtr<APawn> Player;
+
+	float Health = 3.f, MaxHealth = 3.f;
 	float ContactDps = 20.f;
-	float FireTimer = 2.f;
-	float FlashTime = 0.f;
+	float BodySize = 1.f;
+	FLinearColor BaseColor = FLinearColor::Red;
+	FLinearColor RestGlow = FLinearColor::Black; // glow when nothing happens
+	float FlashTime = 0.f;                       // > 0: white flash after a hit
+	bool bRemoved = false;
 
-	// Navmesh path following
+	// Values of this frame
+	FVector ToPlayer = FVector::ZeroVector;
+	float PlayerDistance = 0.f;
+	bool bTouchingPlayer = false;
+
+	// Timers, in seconds
+	float FireTimer = 2.f;    // ranged: next bolt
+	float SlamTimer = 6.f;    // Corrupted File: next slam
+	float SlamWindup = 0.f;   // > 0: stands still and glows before a slam
+	float SecondSlamIn = 0.f; // > 0: one more ring follows
+	float DashTimer = 3.f;    // Corrupted File: next dash
+	float DashWindup = 0.f;   // > 0: stands still and glows before a dash
+	float DashLeft = 0.f;     // > 0: dashing, touching hurts double
+	float LockTimer = 4.f;    // Ransomware: next ability lock
+	float FanTimer = 2.5f;    // Ransomware: next fan of bolts
+
+	// Way over the navigation mesh
 	TArray<FVector> PathPoints;
 	int32 PathIndex = 0;
 	float RepathTimer = 0.f;
-	FVector LastGoal = FVector::ZeroVector;
-	FVector StuckCheckPos = FVector::ZeroVector;
+	FVector PathGoal = FVector::ZeroVector;
+	FVector StuckCheckAt = FVector::ZeroVector;
 	float StuckTimer = 0.f;
+
+	// ------------------------------------------------------------------ Rootkit (KPEnemyRootkit.cpp)
+	void LoadRootkitParts();
+	void BuildRootkitBody();
+	void TickRootkit(float DeltaTime);
+	void TickRootkitWaiting(float DeltaTime);
+	void UpdatePhase();
+	ERootkitAttack PickAttack(bool bCanHook) const;
+	void StartAttack(ERootkitAttack NewAttack);
+	void StartBlink();
+	void StartRing();
+	void StartLanes();
+	void StartHook();
+	void StartFork();
+	void TickBlink(float TimeBefore);
+	void TickRing(float TimeBefore, float DeltaTime);
+	void TickLanes(float TimeBefore);
+	void TickHook(float TimeBefore, float DeltaTime);
+	void TickFork();
+	void EndAttack(float RestSeconds);
+	bool IsAttackCommitted() const; // past the warning: a clock event or a new phase does not stop it any more
+	void HitPlayerOnce(float Damage);
+	void PoseRootkit(float DeltaTime);
+	void BeginRootkitDeath();
+	void TickRootkitDeath(float DeltaTime);
+	void BecomeHookAnchor();
+
+	float GetFloorZ() const { return GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight(); }
+	float GetRestSeconds() const { return Phase >= 3 ? 1.f : 1.4f; }
+	bool IsSpotFree(const FVector& Center, float Radius, float HalfHeight) const;
+	uint8 FindFreeBlinkSpots() const;
+	FVector GetLaneStart(int32 Lane) const;
+	bool IsPlayerOnFloor() const;
+	void DrawOutline(const FVector& Center, const FVector& Direction, float HalfLength, float HalfWidth, float Life) const; // warning
+	void DrawSlab(const FVector& Center, const FVector& Direction, float HalfLength, float HalfWidth) const;                // hit
+	void DrawDisc(const FVector& Center, float Radius, const FLinearColor& Color, float Life) const;
+
+	static constexpr int32 NumParts = 11; // 4 crown parts, body, 4 roots, pins, kernel
+	UPROPERTY() TObjectPtr<UStaticMesh> PartMeshes[NumParts];
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Parts[NumParts];
+	UPROPERTY() TObjectPtr<AKPEnemy> HookAnchor;
+	TArray<TWeakObjectPtr<AKPEnemy>> MyRushers; // from Fork
+	TWeakObjectPtr<AKPFx> RingFx;
+
+	ERootkitAttack Attack = ERootkitAttack::None, LastAttack = ERootkitAttack::None;
+	float AttackTime = 0.f;
+	bool bAttackHit = false;   // one attack hits the player once
+	float RestLeft = 2.f;      // after an attack it stands still
+	float ChaseLeft = 2.f;     // then it follows the player for a moment
+	int32 Phase = 1;
+	bool bForkPending = false; // every new phase starts with a Fork
+	FVector AttackStart = FVector::ZeroVector, AttackTarget = FVector::ZeroVector, LaneDirection = FVector::ForwardVector;
+	int32 BlinkIndex = -1;
+	int32 TestFreeSpots = -1;  // >= 0: tests say which blink spots are free
+	float LaneLength[3] = {};
+	float RingRadius = 0.f;
+	float HookDamageDone = 0.f;
+	TArray<FVector> ForkSpots;
+
+	bool bHasParts = false;
+	float ShownPhase = 0.f, PhaseLookSpeed = 1.f; // 0..2, the body opens slowly
+	float Folded = 0.f;                           // 0..1 while it blinks
+	bool bDying = false;
+	float DyingTime = 0.f;
+	bool bIsHookAnchor = false; // this is not an enemy but the anchor of a Hook: two shots or one melee hit break it
 };

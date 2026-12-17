@@ -1,5 +1,4 @@
 #if WITH_DEV_AUTOMATION_TESTS
-#include "UObject/Stack.h"
 #include "KPGameMode.h"
 #include "KPFx.h"
 #include "Camera/PlayerCameraManager.h"
@@ -96,7 +95,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	GM->TickDash(true); // finish the dash: restores the player's pawn collision
 	Dash1->Destroy(); Dash2->Destroy(); DashSide->Destroy();
 	GM->MeleeWeapon = 3; // Shifter: left, right (half damage each), then the top-down x2 crit
-	GM->ShifterChain = 0;
+	GM->ComboStep = 0;
 	AKPEnemy* Dagger = Put(FVector(150, 0, 0), EKPEnemyType::Tank);
 	float Before = Dagger->GetHealth();
 	for (int32 i = 0; i < 2; ++i) GM->Melee(Pawn);
@@ -142,26 +141,26 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Actual scanner damages the imported enemy"), ShotTarget->GetHealth() < ShotTarget->GetMaxHealth());
 	GM->Weapon = 3; // Burst: one pull = 1 shot counted, 3 packets over time (0.6x each)
 	const float BurstStart = ShotTarget->GetHealth();
-	const int32 Fired = GM->Stats.ShotsFired;
+	const int32 Fired = GM->Stats.Get(EKPStat::ShotsFired);
 	GM->Shoot(PC);
 	TestEqual(TEXT("Burst pull fires only the first packet"), ShotTarget->GetHealth(), BurstStart - GM->ShotDamage * 0.6f, 0.01f);
 	TestEqual(TEXT("Burst queues two more packets"), GM->BurstLeft, 2);
 	for (int32 i = 0; i < 2; ++i) { GM->BurstNextAt = 0.0; GM->TickBurst(PC); }
 	TestEqual(TEXT("Burst deals its 3 hits over time"), ShotTarget->GetHealth(), BurstStart - 3.f * GM->ShotDamage * 0.6f, 0.01f);
-	TestEqual(TEXT("Burst counts one shot per pull"), GM->Stats.ShotsFired, Fired + 1);
+	TestEqual(TEXT("Burst counts one shot per pull"), GM->Stats.Get(EKPStat::ShotsFired), Fired + 1);
 	GM->Weapon = 0;
 	GM->BurstLeft = 0;
 	ShotTarget->Destroy();
 	Pawn->SetActorLocationAndRotation(Original, OriginalRotation);
 	UGameplayStatics::SetGlobalTimeDilation(GM, 1.f);
-	for (int32 i = 0; i < AKPGameMode::NumRanged; ++i)
+	for (int32 i = 0; i < GM->RangedWeapons.Num(); ++i)
 	{
 		GM->Weapon = i;
 		GM->Shoot(PC);
 	}
 	GM->Weapon = 0;
 	GM->BurstLeft = 0;
-	for (int32 i = 0; i < AKPGameMode::NumMelee; ++i)
+	for (int32 i = 0; i < GM->MeleeWeapons.Num(); ++i)
 	{
 		GM->MeleeWeapon = i;
 		GM->Melee(Pawn);
@@ -175,7 +174,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	bool bBadOffer = false;
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame
+		GM->OfferUpgrades();
 		int32 WeaponCards = 0;
 		for (int32 U : GM->UpgradeOffer)
 		{
@@ -194,7 +193,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 		int32 Count = 0;
 		for (int32 n = 0; n < 600; ++n)
 		{
-			GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame
+			GM->OfferUpgrades();
 			for (int32 U : GM->UpgradeOffer) Count += Match(U);
 		}
 		return Count;
@@ -223,7 +222,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 	for (int32 i = 0; i < (int32)EKPSfx::Count; ++i)
 		TestNotNull(TEXT("Every audio enum has an imported sound"), GM->Sounds[i].Get());
 	for (int32 i = 0; i < 100; ++i)
-		GM->FxBurst(Original, 10.f, 55.f, FLinearColor(1, 3, 4), 0.2f);
+		GM->SpawnBurst(Original, 10.f, 55.f, FLinearColor(1, 3, 4), 0.2f);
 	TestEqual(TEXT("Crowded feedback stays within 48 pooled actors"), GM->FxPool.Num(), 48);
 	if (FApp::CanEverRender())
 	{
@@ -249,7 +248,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 			GM->SpawnEnemy(EKPEnemyType::Boss, Center + Front * 500.f);
 			const FVector Muzzle = Pawn->GetActorLocation() + FVector(0, 0, 50.f);
 			for (int32 i = 0; i < 3; ++i)
-				GM->FxBeam(Muzzle + Right * (i * 100.f), Center + Right * (i * 250.f), i == 2 ? 14.f : 3.f,
+				GM->SpawnGlowBeam(Muzzle + Right * (i * 100.f), Center + Right * (i * 250.f), i == 2 ? 14.f : 3.f,
 					FLinearColor(0.2f, 1.f, 2.f) * (i + 1.f), 1.f);
 			for (AKPFx* Fx : GM->FxPool) Fx->SetActorTickEnabled(false);
 		})));
@@ -306,9 +305,9 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 
 	GM->ApplyKit(0);
 	TestTrue(TEXT("Ranged kit holds the Scanner and an empty melee slot"), GM->GetRangedWeapon() == 0 && GM->GetMeleeWeapon() == -1);
-	const int32 Swings = GM->Stats.MeleeSwings;
+	const int32 Swings = GM->Stats.Get(EKPStat::MeleeSwings);
 	TestEqual(TEXT("Empty melee slot does nothing"), Swing(), 0.f);
-	TestEqual(TEXT("Empty melee slot is not counted as a swing"), GM->Stats.MeleeSwings, Swings);
+	TestEqual(TEXT("Empty melee slot is not counted as a swing"), GM->Stats.Get(EKPStat::MeleeSwings), Swings);
 	GM->Shoot(PC);
 	TestTrue(TEXT("The Scanner still shoots"), Far->GetHealth() < Far->GetMaxHealth());
 	GM->LockAbility(0, 5.f);
@@ -318,10 +317,10 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	GM->ApplyKit(1);
 	TestTrue(TEXT("Close kit holds the Blade and an empty ranged slot"), GM->GetRangedWeapon() == -1 && GM->GetMeleeWeapon() == 0);
 	const float FarBefore = Far->GetHealth();
-	const int32 Fired = GM->Stats.ShotsFired;
+	const int32 Fired = GM->Stats.Get(EKPStat::ShotsFired);
 	GM->Shoot(PC);
 	TestEqual(TEXT("Empty ranged slot does nothing"), Far->GetHealth(), FarBefore);
-	TestEqual(TEXT("Empty ranged slot is not counted as a shot"), GM->Stats.ShotsFired, Fired);
+	TestEqual(TEXT("Empty ranged slot is not counted as a shot"), GM->Stats.Get(EKPStat::ShotsFired), Fired);
 	TestTrue(TEXT("The Blade still swings"), Swing() > 0.f);
 
 	// Pity rule: the offer after wave 2 always holds a weapon card for the empty slot.
@@ -329,7 +328,7 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	bool bMeleeKitPity = true, bRangedKitPity = true;
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame // close kit: ranged slot empty
+		GM->OfferUpgrades(); // close kit: ranged slot empty
 		bool bHas = false;
 		for (int32 U : GM->UpgradeOffer) bHas |= GM->UpgradeKind(U) == EKPCardKind::Ranged;
 		bRangedKitPity &= bHas;
@@ -337,7 +336,7 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	GM->ApplyKit(0);
 	for (int32 n = 0; n < 200; ++n)
 	{
-		GInitRunaway(); GM->OfferUpgrades(); // many offers in one frame: the Blueprint loop counter resets only once per frame // ranged kit: melee slot empty
+		GM->OfferUpgrades(); // ranged kit: melee slot empty
 		bool bHas = false;
 		for (int32 U : GM->UpgradeOffer) bHas |= GM->UpgradeKind(U) == EKPCardKind::Melee;
 		bMeleeKitPity &= bHas;
@@ -366,7 +365,7 @@ bool FKPKitLock::RunTest(const FString& Parameters)
 	return !HasAnyErrors();
 }
 
-// Records: best NumRecords kept, best first (pure function; the real file is never touched).
+// Records: best KPMaxRecords kept, best first (pure function; the real file is never touched).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKPRecords, "KernelPanic.Combat.Records",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -375,7 +374,7 @@ bool FKPRecords::RunTest(const FString& Parameters)
 	TArray<FKPRecord> List;
 	const FKPRecord Runs[] = { { 3, 10, 100.f, false }, { 12, 80, 600.f, true }, { 7, 40, 300.f, false }, { 12, 90, 500.f, true }, { 7, 45, 200.f, false }, { 1, 2, 20.f, false } };
 	for (const FKPRecord& R : Runs) AKPGameMode::InsertRecord(List, R);
-	if (!TestEqual(TEXT("Six runs keep the best five"), List.Num(), (int32)AKPGameMode::NumRecords)) return false;
+	if (!TestEqual(TEXT("Six runs keep the best five"), List.Num(), KPMaxRecords)) return false;
 	TestTrue(TEXT("Faster win first"), List[0].bWon && List[0].Seconds == 500.f);
 	TestTrue(TEXT("Slower win second"), List[1].bWon && List[1].Seconds == 600.f);
 	TestTrue(TEXT("Same waves lost: the longer run first"), List[2].Wave == 7 && List[2].Seconds == 300.f);
@@ -393,9 +392,9 @@ bool FKPClockEdge::RunTest(const FString& Parameters)
 	const float Lo = -2600.f, Hi = -600.f; // one execution tile (CPU_LEVEL.md)
 	TestNearlyEqual(TEXT("A pass takes 2.06 s"), AKPGameMode::ClockPassSeconds(Lo, Hi), 2.06f, 0.0001f);
 	TestNearlyEqual(TEXT("The second pass starts at 2.5 s"), AKPGameMode::ClockPassStart(1), 2.5f, 0.0001f);
-	TestNearlyEqual(TEXT("East front starts 30 cm outside the west edge"), AKPGameMode::ClockFrontX(Lo, Hi, 1.f, 0.f), Lo - 30.f, 0.01f);
-	TestNearlyEqual(TEXT("West front ends 30 cm outside the west edge"), AKPGameMode::ClockFrontX(Lo, Hi, -1.f, 2.06f), Lo - 30.f, 0.01f);
-	// Hits over the full 5 s live phase with a per-pass latch, as UpdateHazards does. Feet above 45 cm are safe.
+	TestNearlyEqual(TEXT("East front starts 30 cm outside the west edge"), AKPGameMode::ClockWallX(Lo, Hi, 1.f, 0.f), Lo - 30.f, 0.01f);
+	TestNearlyEqual(TEXT("West front ends 30 cm outside the west edge"), AKPGameMode::ClockWallX(Lo, Hi, -1.f, 2.06f), Lo - 30.f, 0.01f);
+	// Hits over the full 5 s live phase with a per-pass latch, as the game does. Feet above 45 cm are safe.
 	auto Hits = [](int32 Steps, float Dir, float X, float FeetZ)
 	{
 		bool Latched[2] = { false, false };
@@ -404,7 +403,7 @@ bool FKPClockEdge::RunTest(const FString& Parameters)
 		{
 			const float T0 = 5.f * s / Steps, T1 = 5.f * (s + 1) / Steps;
 			for (int32 p = 0; p < 2; ++p)
-				if (!Latched[p] && !AKPGameMode::ClockSafeFeet(FeetZ) && AKPGameMode::ClockPassSwept(-2600.f, -600.f, Dir, T0, T1, p, X, 34.f)) { Latched[p] = true; ++N; }
+				if (!Latched[p] && !AKPGameMode::IsAboveClockWall(FeetZ) && AKPGameMode::DidClockWallCross(-2600.f, -600.f, Dir, T0, T1, p, X, 34.f)) { Latched[p] = true; ++N; }
 		}
 		return N;
 	};
@@ -418,29 +417,29 @@ bool FKPClockEdge::RunTest(const FString& Parameters)
 	return !HasAnyErrors();
 }
 
-// Final boss (Tools/Plans/FINAL_BOSS.md): thresholds, blink anchors, Interrupt Ring jump rule, Core Hook anchor and core damage, safe death. Functions are driven directly (no ticking, no timing).
+// Final boss : thresholds, blink anchors, Interrupt Ring jump rule, Core Hook anchor and core damage, safe death. Functions are driven directly (no ticking, no timing).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKPRootkit, "KernelPanic.Combat.Rootkit",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FKPRootkit::RunTest(const FString& Parameters)
 {
 	// Pure geometry.
-	TestEqual(TEXT("66% is still phase 1 (the change is below 66%)"), AKPEnemy::RkPhaseOf(0.66f), 1);
-	TestEqual(TEXT("60% is phase 2"), AKPEnemy::RkPhaseOf(0.6f), 2);
-	TestEqual(TEXT("20% is phase 3"), AKPEnemy::RkPhaseOf(0.2f), 3);
-	TestEqual(TEXT("No clear anchor: no blink"), AKPEnemy::RkPickAnchor(FVector::ZeroVector, FVector(5000, 5000, 0), 0, 0), -1);
+	TestEqual(TEXT("66% is still phase 1 (the change is below 66%)"), AKPEnemy::PhaseForHealth(0.66f), 1);
+	TestEqual(TEXT("60% is phase 2"), AKPEnemy::PhaseForHealth(0.6f), 2);
+	TestEqual(TEXT("20% is phase 3"), AKPEnemy::PhaseForHealth(0.2f), 3);
+	TestEqual(TEXT("No clear anchor: no blink"), AKPEnemy::PickBlinkSpot(FVector::ZeroVector, FVector(5000, 5000, 0), 0, 0), -1);
 	for (int32 Roll = 0; Roll < 4; ++Roll)
 	{
 		const FVector Player(1000.f, 0.f, 0.f); // on anchor 0: it is illegal, the other three are 1414+ cm away
-		const int32 I = AKPEnemy::RkPickAnchor(Player, FVector(5000, 5000, 0), 15, Roll);
+		const int32 I = AKPEnemy::PickBlinkSpot(Player, FVector(5000, 5000, 0), 15, Roll);
 		TestTrue(TEXT("Blink picks one of the other three anchors"), I >= 1 && I <= 3);
-		TestTrue(TEXT("Blink arrival is at least 400 cm from the player"), FVector::Dist2D(AKPEnemy::RkAnchorPos(I), Player) >= 400.f);
+		TestTrue(TEXT("Blink arrival is at least 400 cm from the player"), FVector::Dist2D(AKPEnemy::BlinkSpot(I), Player) >= 400.f);
 	}
-	TestTrue(TEXT("Ring sweeps a player standing in the band"), AKPEnemy::RkRingSwept(590.f, 600.f, 600.f, 34.f));
-	TestFalse(TEXT("Ring has not reached a player 3 m ahead"), AKPEnemy::RkRingSwept(250.f, 260.f, 600.f, 34.f));
-	TestNearlyEqual(TEXT("A lane stops at the cache cover"), AKPEnemy::RkCoverClip(FVector(-2000, 1000, 0), FVector::ForwardVector, 1600.f), 850.f, 0.01f);
-	TestNearlyEqual(TEXT("A lane in the open is not clipped"), AKPEnemy::RkCoverClip(FVector(-2000, 0, 0), FVector::ForwardVector, 1600.f), 1600.f, 0.01f);
-	TestTrue(TEXT("A player in the gap between lanes (200 cm off the centre line) is safe"), !AKPEnemy::RkInStrip(FVector(500, 200, 0), FVector::ZeroVector, FVector::ForwardVector, 1600.f, 75.f, 34.f));
+	TestTrue(TEXT("Ring sweeps a player standing in the band"), AKPEnemy::DidRingCross(590.f, 600.f, 600.f, 34.f));
+	TestFalse(TEXT("Ring has not reached a player 3 m ahead"), AKPEnemy::DidRingCross(250.f, 260.f, 600.f, 34.f));
+	TestNearlyEqual(TEXT("A lane stops at the cache cover"), AKPEnemy::ClipLaneAtCover(FVector(-2000, 1000, 0), FVector::ForwardVector, 1600.f), 850.f, 0.01f);
+	TestNearlyEqual(TEXT("A lane in the open is not clipped"), AKPEnemy::ClipLaneAtCover(FVector(-2000, 0, 0), FVector::ForwardVector, 1600.f), 1600.f, 0.01f);
+	TestTrue(TEXT("A player in the gap between lanes (200 cm off the centre line) is safe"), !AKPEnemy::IsInStrip(FVector(500, 200, 0), FVector::ZeroVector, FVector::ForwardVector, 1600.f, 75.f, 34.f));
 
 	UWorld* World = nullptr;
 	for (const FWorldContext& Context : GEngine->GetWorldContexts())
@@ -461,7 +460,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	const FVector Origin(10000, 10000, 1000);
 	Pawn->SetActorLocationAndRotation(Origin, FRotator::ZeroRotator);
 	auto Clear = [&] { for (TActorIterator<AKPEnemy> It(World); It; ++It) It->Destroy(); };
-	auto Rushers = [&] { int32 N = 0; for (TActorIterator<AKPEnemy> It(World); It; ++It) N += It->Type == EKPEnemyType::Rusher && !It->IsDead() && !It->bAnchor; return N; };
+	auto Rushers = [&] { int32 N = 0; for (TActorIterator<AKPEnemy> It(World); It; ++It) N += It->Type == EKPEnemyType::Rusher && !It->IsDead() && !It->bIsHookAnchor; return N; };
 	auto Spawn = [&](const FVector& At)
 	{
 		GM->SpawnEnemy(EKPEnemyType::Rootkit, At);
@@ -475,18 +474,18 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	// (1) Thresholds: 60% = phase 2 and one group of 3; one hit 100% -> 20% = phase 3 look and still one group.
 	AKPEnemy* B = Spawn(Origin);
 	if (!TestNotNull(TEXT("Rootkit spawned"), B)) return false;
-	auto Run = [&](int32 Steps) { for (int32 i = 0; i < Steps; ++i) B->RkTick(GM, Pawn, 0.1f); };
+	auto Run = [&](int32 Steps) { for (int32 i = 0; i < Steps; ++i) B->TickRootkit(0.1f); };
 	B->Health = B->MaxHealth * 0.6f;
 	Run(40);
-	TestEqual(TEXT("60% health is phase 2"), B->GetRkPhase(), 2);
+	TestEqual(TEXT("60% health is phase 2"), B->GetPhase(), 2);
 	TestEqual(TEXT("Phase 2 spawns exactly 3 Rushers"), Rushers(), 3);
 	Clear();
 	B = Spawn(Origin);
 	if (!TestNotNull(TEXT("Second Rootkit spawned"), B)) return false;
 	B->Health = B->MaxHealth * 0.2f;
 	Run(40);
-	TestEqual(TEXT("One hit to 20% is phase 3"), B->GetRkPhase(), 3);
-	TestNearlyEqual(TEXT("Phase 3 look is fully open"), B->RkLookV, 2.f, 0.01f);
+	TestEqual(TEXT("One hit to 20% is phase 3"), B->GetPhase(), 3);
+	TestNearlyEqual(TEXT("Phase 3 look is fully open"), B->ShownPhase, 2.f, 0.01f);
 	TestEqual(TEXT("Skipping a threshold still spawns only one group of 3"), Rushers(), 3);
 
 	// (2) Blink destination: an anchor, >= 400 cm from the player; none legal = Ring.
@@ -494,26 +493,26 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	B = Spawn(Origin);
 	if (!TestNotNull(TEXT("Third Rootkit spawned"), B)) return false;
 	Pawn->SetActorLocation(FVector(1000.f, 0.f, Origin.Z));
-	B->RkForceMask = 15;
+	B->TestFreeSpots = 15;
 	for (int32 i = 0; i < 20; ++i)
 	{
-		B->RkStart(GM, Pawn, ERkAtk::Blink);
-		const int32 I = B->RkBlinkIdx;
-		TestTrue(TEXT("Blink starts and locks a legal anchor"), B->RkAtk == ERkAtk::Blink && I >= 1 && I <= 3);
-		TestTrue(TEXT("Blink destination is that anchor, >= 400 cm from the player"), I >= 1 && FVector::Dist2D(B->RkDest, AKPEnemy::RkAnchorPos(I)) < 1.f && FVector::Dist2D(B->RkDest, Pawn->GetActorLocation()) >= 400.f);
+		B->StartAttack(ERootkitAttack::Blink);
+		const int32 I = B->BlinkIndex;
+		TestTrue(TEXT("Blink starts and locks a legal anchor"), B->Attack == ERootkitAttack::Blink && I >= 1 && I <= 3);
+		TestTrue(TEXT("Blink destination is that anchor, >= 400 cm from the player"), I >= 1 && FVector::Dist2D(B->AttackTarget, AKPEnemy::BlinkSpot(I)) < 1.f && FVector::Dist2D(B->AttackTarget, Pawn->GetActorLocation()) >= 400.f);
 	}
-	B->RkForceMask = 0;
-	B->RkStart(GM, Pawn, ERkAtk::Blink);
-	TestTrue(TEXT("No legal anchor: the boss stays and uses the Ring"), B->RkAtk == ERkAtk::Ring);
-	B->RkForceMask = -1;
+	B->TestFreeSpots = 0;
+	B->StartAttack(ERootkitAttack::Blink);
+	TestTrue(TEXT("No legal anchor: the boss stays and uses the Ring"), B->Attack == ERootkitAttack::Ring);
+	B->TestFreeSpots = -1;
 
 	// (3) Interrupt Ring: a ground player is hit once, feet at 50 cm are safe.
-	const float GroundZ = B->RkFloorZ() + Pawn->GetSimpleCollisionHalfHeight();
+	const float GroundZ = B->GetFloorZ() + Pawn->GetSimpleCollisionHalfHeight();
 	for (const float Feet : { 0.f, 50.f })
 	{
 		Pawn->SetActorLocationAndRotation(FVector(Origin.X + 600.f, Origin.Y, GroundZ + Feet), FRotator::ZeroRotator);
 		const float Before = GM->Stats.DamageTaken[(int32)EKPDmgSrc::Rootkit];
-		B->RkStart(GM, Pawn, ERkAtk::Ring);
+		B->StartAttack(ERootkitAttack::Ring);
 		Run(30); // windup 1.2 s, then the ring crosses 600 cm
 		TestEqual(Feet == 0.f ? TEXT("Ring hits a grounded player once (16)") : TEXT("Ring misses a player with feet at 50 cm"), GM->Stats.DamageTaken[(int32)EKPDmgSrc::Rootkit] - Before, Feet == 0.f ? 16.f : 0.f, 0.001f);
 	}
@@ -528,21 +527,21 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Fourth Rootkit spawned"), B)) return false;
 	auto Hook = [&]
 	{
-		B->RkStart(GM, Pawn, ERkAtk::Hook);
+		B->StartAttack(ERootkitAttack::Hook);
 		Run(17); // 1.5 s tell, then the anchor exists
-		return B->RkAnchor.Get();
+		return B->HookAnchor.Get();
 	};
 	auto Broken = [](const AKPEnemy* A) { return !IsValid(A) || A->IsDead(); };
 	GM->MeleeDamage = 4.f;
 	AKPEnemy* Anchor = Hook();
 	if (!TestNotNull(TEXT("Core Hook spawns its anchor"), Anchor)) return false;
-	TestTrue(TEXT("The anchor is not a wave enemy"), Anchor->bAnchor && GM->Alive == 21);
+	TestTrue(TEXT("The anchor is not a wave enemy"), Anchor->bIsHookAnchor && GM->Alive == 21);
 	Anchor->SetActorLocation(Origin + FVector(150, 0, 0));
 	GM->Melee(Pawn);
 	TestTrue(TEXT("One melee hit breaks the anchor"), Broken(Anchor));
 	TestEqual(TEXT("The anchor is neither counted nor a kill"), GM->Alive, 21);
 	Run(1);
-	TestTrue(TEXT("A broken anchor ends the hook"), B->RkAtk == ERkAtk::None);
+	TestTrue(TEXT("A broken anchor ends the hook"), B->Attack == ERootkitAttack::None);
 	Anchor = Hook();
 	if (!TestNotNull(TEXT("Second anchor"), Anchor)) return false;
 	PC->SetControlRotation(FRotator(0.f, 90.f, 0.f)); // look away from the core, which stands 500 cm ahead of the pawn's forward
@@ -556,17 +555,17 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	GM->Shoot(PC);
 	TestTrue(TEXT("Two ranged hits break the anchor"), Broken(Anchor));
 	PC->SetControlRotation(FRotator::ZeroRotator);
-	B->RkEnd(0.f);
+	B->EndAttack(0.f);
 	GM->ActivateFirewall(Pawn);
 	float CoreBefore = GM->CoreHealth;
-	B->RkStart(GM, Pawn, ERkAtk::Hook);
+	B->StartAttack(ERootkitAttack::Hook);
 	Run(50);
 	TestEqual(TEXT("Firewall up: the hook deals no core damage"), GM->CoreHealth, CoreBefore);
 	GM->FirewallUntil = -1.0;
 	GM->FirewallCooldown = 0.f;
-	B->RkEnd(0.f);
+	B->EndAttack(0.f);
 	CoreBefore = GM->CoreHealth;
-	B->RkStart(GM, Pawn, ERkAtk::Hook);
+	B->StartAttack(ERootkitAttack::Hook);
 	Run(50);
 	TestTrue(TEXT("An unbroken hook deals 24 core damage at most"), CoreBefore - GM->CoreHealth > 23.9f && CoreBefore - GM->CoreHealth <= 24.01f);
 
@@ -576,7 +575,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	GM->Boss.Reset();
 	B = Spawn(Origin + FVector(0, -3000, 0));
 	if (!TestNotNull(TEXT("Fifth Rootkit spawned"), B)) return false;
-	B->RkStart(GM, Pawn, ERkAtk::Fork);
+	B->StartAttack(ERootkitAttack::Fork);
 	Run(14);
 	TestEqual(TEXT("Fork spawned 3 children"), Rushers(), 3);
 	const int32 Kills = GM->Kills;
@@ -585,7 +584,7 @@ bool FKPRootkit::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Its children are gone"), Rushers(), 0);
 	TestEqual(TEXT("Only the boss is still counted during the death sequence"), GM->Alive, 21);
 	TestEqual(TEXT("No kill yet"), GM->Kills, Kills);
-	for (int32 i = 0; i < 4; ++i) if (IsValid(B)) B->RkDeathTick(0.5f);
+	for (int32 i = 0; i < 4; ++i) if (IsValid(B)) B->TickRootkitDeath(0.5f);
 	TestEqual(TEXT("Boss removal counted once"), GM->Alive, 20);
 	TestEqual(TEXT("Boss kill counted once"), GM->Kills, Kills + 1);
 	B->Die(true);
@@ -621,10 +620,10 @@ public:
 		if (GM->IsRunWon())
 		{
 			Test->TestEqual(TEXT("Won on the last wave"), GM->Wave, 12);
-			Test->TestEqual(TEXT("Every pick survived both map changes"), GM->PickIdx.Num(), 11);
+			Test->TestEqual(TEXT("Every pick survived both map changes"), GM->PickedCards.Num(), 11);
 			Test->TestEqual(TEXT("All three maps were played"), Maps.Num(), 3);
 			Test->TestEqual(TEXT("A hazard ran on each map"), Hazards.Num(), 3);
-			Test->TestTrue(TEXT("The CPU map ran the clock edge"), Hazards.Contains(3));
+			Test->TestTrue(TEXT("The CPU map ran the clock edge"), Hazards.Contains((int32)EKPHazard::Clock));
 			Test->TestEqual(TEXT("All three bosses came"), Bosses.Num(), 3);
 			return true;
 		}
@@ -636,7 +635,8 @@ public:
 		if (GM->bChoosingUpgrade) { GM->ChooseUpgrade(LastWave % 3); return false; }
 		if (GM->Alive <= 0) return false; // waiting for the next wave
 		if (AKPEnemy* Boss = GM->GetBoss()) Bosses.Add((int32)Boss->Type);
-		if (GM->HazardKind) Hazards.Add(GM->HazardKind == 3 ? 3 : GM->ComponentOf(GM->Wave) + 10);
+		if (GM->Hazard == EKPHazard::Clock) Hazards.Add((int32)EKPHazard::Clock);
+		else if (GM->Hazard != EKPHazard::None) Hazards.Add(AKPGameMode::LevelOf(GM->Wave) + 10);
 		const FString Map = World->GetMapName();
 		if (!Maps.Contains(Map)) { Maps.Add(Map); GM->DebugHazard(); FightUntil = Now + 9.0; } // a whole hazard event: tell, live, end
 		else if (LastWave != FoughtWave) FightUntil = FMath::Max(FightUntil, Now + 2.0);

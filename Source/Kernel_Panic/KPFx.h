@@ -7,8 +7,10 @@
 class UStaticMeshComponent;
 class UProceduralMeshComponent;
 
-// One glowing basic shape (cylinder, sphere or melee arc) that scales and fades over its life. Recycled by AKPGameMode::PlayFx.
-// C++ shell so the enemies and tests can call it; the logic is in /Game/KernelPanic/Blueprints/BP_KPFx.
+/**
+ * One glowing shape (a cylinder, a sphere or the ribbon of a swing) that grows and fades.
+ * BP_KPFx (Blueprint) plays it. AKPGameMode::SpawnFx keeps old ones and uses them again.
+ */
 UCLASS()
 class KERNEL_PANIC_API AKPFx : public AActor
 {
@@ -16,10 +18,19 @@ class KERNEL_PANIC_API AKPFx : public AActor
 
 public:
 	AKPFx();
-	// Scales are in mesh units (the engine shapes are 100 cm). bInDome: pulses, holds, fades at the end, and destroys itself instead of being recycled.
-	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Kernel Panic|FX", meta = (ForceAsFunction)) void Play(bool bSphere, const FVector& At, const FRotator& Rot, const FVector& S0, const FVector& S1, const FLinearColor& Color, float InLife, float InOpacity, bool bInDome);
-	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Kernel Panic|FX", meta = (ForceAsFunction)) void PlayArc(const FVector& At, const FRotator& Rot, float Radius, float ArcDeg, const FLinearColor& Color);
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kernel Panic|FX") TObjectPtr<UStaticMeshComponent> Mesh;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kernel Panic|FX") TObjectPtr<UProceduralMeshComponent> Arc;
+	/** Starts the effect. The meshes are 100 cm big, so a scale of 2 is 200 cm. A dome pulses and destroys itself at the end. */
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Kernel Panic|Effects", meta = (ForceAsFunction))
+	void Play(bool bSphere, const FVector& Location, const FRotator& Rotation, const FVector& FromScale, const FVector& ToScale, const FLinearColor& Color, float LifeSeconds, float StartOpacity, bool bIsDome);
+
+	/** Shows the effect as the ribbon of a melee swing. */
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "Kernel Panic|Effects", meta = (ForceAsFunction))
+	void PlayArc(const FVector& Location, const FRotator& Rotation, float Radius, float ArcDegrees, const FLinearColor& Color);
+
+	/** Builds the flat ribbon mesh: a part of a ring, its outer edge is the reach of the swing. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Effects")
+	void BuildArcMesh(float Radius, float ArcDegrees);
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kernel Panic|Effects") TObjectPtr<UStaticMeshComponent> Mesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Kernel Panic|Effects") TObjectPtr<UProceduralMeshComponent> Arc;
 };
