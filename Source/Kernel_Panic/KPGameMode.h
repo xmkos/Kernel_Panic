@@ -358,6 +358,8 @@ public:
 	/** True while the zones hurt, after the warning. */
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Hazards")
 	bool IsHazardLive() const;
+	bool IsInHazardZone(const FVector& Feet) const;
+	void UpdateMusicVolume();
 
 	/** How much hazard damage someone takes in this frame: seconds in a zone, or the number of clock walls that hit. 0 = safe. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Hazards")
@@ -661,7 +663,6 @@ private:
 	void UpdateShake(APawn* Player);
 	void UpdateHeroHover(APawn* Player);
 	void UpdateHeartbeat();
-	void UpdateMusicVolume();
 	void ShowImpacts(const FKPAtk& Attack, TArray<FKPContact> Contacts);
 	void ShakeFor(const FKPAtk& Attack, int32 Outcome, const FVector& Kick, float AlreadyShaken = 0.f);
 	void SpawnRibbon(const FVector& At, const FRotator& Rotation, float Radius, float ArcDegrees, const FLinearColor& Color);
@@ -670,7 +671,6 @@ private:
 	FLinearColor GetHazardColor() const;
 	void MoveClockWalls();
 	void FlashHazardZones();
-	bool IsInHazardZone(const FVector& Feet) const;
 	int32 CountClockHits(ACharacter* Character);
 
 	// Statistics (KPGameModeStats.cpp)

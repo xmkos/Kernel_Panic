@@ -1,6 +1,7 @@
 // State of one run, and the helpers for the run, the waves and the cards. The rules are in BP_KPGameMode.
 
 #include "KPGameMode.h"
+#include "Components/BoxComponent.h"
 #include "KPSettings.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -246,7 +247,34 @@ void AKPGameMode::SpawnCore(APawn* Player)
 	UStaticMeshComponent* Mesh = NewCore->GetStaticMeshComponent();
 	Mesh->SetMobility(EComponentMobility::Movable);
 	Mesh->SetStaticMesh(CoreMesh);
+	Mesh->SetCanEverAffectNavigation(false);
 	NewCore->SetActorScale3D(FVector(CoreScale));
+
+	FVector BoundsMin = FVector::ZeroVector, BoundsMax = FVector::ZeroVector;
+	Mesh->GetLocalBounds(BoundsMin, BoundsMax);
+	const float SafeScale = FMath::Max(CoreScale, KINDA_SMALL_NUMBER);
+	float AgentRadius = 35.f;
+	if (const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		const float DefaultRadius = NavSys->GetDefaultSupportedAgent().AgentRadius;
+		if (DefaultRadius > 0.f) AgentRadius = DefaultRadius;
+	}
+	// DynamicModifiersOnly stamps modifiers onto already-eroded tile layers (no AgentRadius re-erosion),
+	// so pad XY by AgentRadius and Z slightly so the box reliably intersects the floor navmesh.
+	const FVector LocalExtent = (BoundsMax - BoundsMin) * 0.5f + FVector(AgentRadius, AgentRadius, 20.f) / SafeScale;
+
+	UBoxComponent* NavBox = NewObject<UBoxComponent>(NewCore, TEXT("CoreNavObstacle"));
+	NavBox->SetupAttachment(Mesh);
+	NavBox->SetRelativeLocation((BoundsMin + BoundsMax) * 0.5f);
+	NavBox->InitBoxExtent(LocalExtent);
+	NavBox->SetMobility(EComponentMobility::Movable);
+	NavBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	NavBox->SetGenerateOverlapEvents(false);
+	NavBox->SetCanEverAffectNavigation(true);
+	NavBox->bDynamicObstacle = true; // bUseSystemDefaultObstacleAreaClass defaults to true (UNavArea_Obstacle)
+	NewCore->AddInstanceComponent(NavBox);
+	NavBox->RegisterComponent();
+
 	CoreMaterial = Mesh->CreateDynamicMaterialInstance(0);
 	Core = NewCore;
 }
@@ -259,7 +287,11 @@ AKPEnemy* AKPGameMode::SpawnEnemy(EKPEnemyType Type, const FVector& Location)
 	// Two enemies of one wave can get the same place. They are pushed apart, and none is left out.
 	FActorSpawnParameters Rules;
 	Rules.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	AKPEnemy* Enemy = GetWorld()->SpawnActor<AKPEnemy>(Location + FVector(0.f, 0.f, AboveFloor), FRotator::ZeroRotator, Rules);
+	// A place next to a dead enemy can be inside a wall: move it to the nearest walkable floor.
+	FNavLocation OnFloor;
+	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const FVector Place = Navigation && Navigation->ProjectPointToNavigation(Location, OnFloor, FVector(300.f, 300.f, 500.f)) ? OnFloor.Location : Location;
+	AKPEnemy* Enemy = GetWorld()->SpawnActor<AKPEnemy>(Place + FVector(0.f, 0.f, AboveFloor), FRotator::ZeroRotator, Rules);
 	if (!Enemy) return nullptr;
 
 	Enemy->Init(Type, Wave);

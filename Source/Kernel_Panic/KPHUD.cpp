@@ -39,6 +39,7 @@ void AKPHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	if (!Game || !Canvas || !UIFont || Canvas->ClipY <= 0.f) return;
+	Game->UpdateMusicVolume(); // the game mode does not tick while paused, and the volume is changed in the pause menu
 
 	PixelsPerUnit = Canvas->ClipY / 1080.f;
 	ScreenWidth = Canvas->ClipX / PixelsPerUnit;
