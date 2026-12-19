@@ -389,7 +389,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKPClockEdge, "KernelPanic.Combat.ClockEdge",
 
 bool FKPClockEdge::RunTest(const FString& Parameters)
 {
-	const float Lo = -2600.f, Hi = -600.f; // one execution tile (CPU_LEVEL.md)
+	const float Lo = -2600.f, Hi = -600.f; // one execution tile of the CPU map
 	TestNearlyEqual(TEXT("A pass takes 2.06 s"), AKPGameMode::ClockPassSeconds(Lo, Hi), 2.06f, 0.0001f);
 	TestNearlyEqual(TEXT("The second pass starts at 2.5 s"), AKPGameMode::ClockPassStart(1), 2.5f, 0.0001f);
 	TestNearlyEqual(TEXT("East front starts 30 cm outside the west edge"), AKPGameMode::ClockWallX(Lo, Hi, 1.f, 0.f), Lo - 30.f, 0.01f);

@@ -14,14 +14,7 @@ Plugins/*/Intermediate/
 *.VC.db
 *.VC.opendb
 
-# AI tools and AI-generated pipeline
-.claude/
-.codex/
-.cursor/
-.mcp.json
-CLAUDE.md
-AGENTS.md
-GEMINI.md
+# Local tools
 Tools/
 Config/DefaultEditorPerProjectUserSettings.ini
 __pycache__/

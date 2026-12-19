@@ -324,7 +324,7 @@ FVector AKPGameMode::FindSpawnPoint() const
 		if (bFound && FVector::Dist2D(Point.Location, HeroAt) > SpawnMinDistance && FVector::Dist2D(Point.Location, Center) > SpawnMinCoreDistance) return Point.Location;
 	}
 
-	// shortcut: a map without navigation gets a ring around the core, which can be outside the walls; add a NavMeshBoundsVolume.
+	// Fallback: a map without navigation gets a ring around the core, which can be outside the walls; add a NavMeshBoundsVolume.
 	return Center + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * 1200.f;
 }
 

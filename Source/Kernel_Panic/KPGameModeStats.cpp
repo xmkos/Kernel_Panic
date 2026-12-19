@@ -1,5 +1,5 @@
 // Statistics of the game mode: one JSON line per run, and the list of the best runs.
-// Both are plain text files in Saved/Analytics. Tools/Analytics/summarize.py reads them.
+// Both are plain text files in Saved/Analytics.
 
 #include "KPGameMode.h"
 #include "HAL/FileManager.h"

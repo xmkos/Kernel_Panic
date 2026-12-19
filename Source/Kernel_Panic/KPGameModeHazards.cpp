@@ -43,7 +43,7 @@ void AKPGameMode::FindHazardZones()
 
 		const FString MeshName = Part->GetStaticMesh()->GetName();
 		const FBoxSphereBounds& Bounds = Part->Bounds;
-		// shortcut: the radius is the smaller side, so oval plates are a little small; fine for round plates.
+		// Note: the radius is the smaller side, so oval plates are a little small; fine for round plates.
 		const FFloorDisc Disc{ Bounds.Origin + FVector(0.f, 0.f, Bounds.BoxExtent.Z), (float)FMath::Min(Bounds.BoxExtent.X, Bounds.BoxExtent.Y) };
 
 		if (MeshName == TEXT("SM_KP_CPU_ClockRail5"))
@@ -61,7 +61,7 @@ void AKPGameMode::FindHazardZones()
 		}
 		else if (MeshName.StartsWith(TEXT("SM_KP_MB_Trace_")) && !MeshName.Contains(TEXT("SpawnMark"))) // enemies spawn on the marks
 		{
-			// shortcut: straight boxes, so diagonal lines are a little too big; use turned boxes if that feels unfair.
+			// Note: straight boxes, so diagonal lines are a little too big; use turned boxes if that feels unfair.
 			SurgeLines.Add(Bounds.GetBox().ExpandBy(FVector(SurgeMargin, SurgeMargin, 0.f)));
 			SurgeMaterials.Add(Part->CreateDynamicMaterialInstance(0));
 		}

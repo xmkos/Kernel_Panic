@@ -74,7 +74,7 @@ bool AKPEnemy::IsInStrip(const FVector& Point, const FVector& Start, const FVect
 
 float AKPEnemy::ClipLaneAtCover(const FVector& Start, const FVector& Direction, float Length)
 {
-	// shortcut: the four boxes of the CPU map are written here (300 cm wide, at +-1000 / +-1000); read them from the map if it changes.
+	// Note: the four boxes of the CPU map are written here (300 cm wide, at +-1000 / +-1000); read them from the map if it changes.
 	const FVector2D From(Start);
 	const FVector2D Step(Direction);
 	for (const FVector2D Center : { FVector2D(-1000, -1000), FVector2D(1000, -1000), FVector2D(-1000, 1000), FVector2D(1000, 1000) })
