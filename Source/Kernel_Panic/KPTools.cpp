@@ -23,6 +23,17 @@ bool UKPTools::IsNearPlayer(const UObject* WorldContext, const FVector& Point, f
 	return FMath::PointDistToSegment(Point, Middle - HalfBody, Middle + HalfBody) < Distance;
 }
 
+bool UKPTools::DoesFlightHitPlayer(const UObject* WorldContext, const FVector& From, const FVector& To, float Distance)
+{
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(WorldContext, 0);
+	if (!Player) return false;
+	const FVector Middle = Player->GetActorLocation();
+	const FVector HalfBody(0.f, 0.f, 80.f);
+	FVector OnFlight, OnBody;
+	FMath::SegmentDistToSegmentSafe(From, To, Middle - HalfBody, Middle + HalfBody, OnFlight, OnBody);
+	return FVector::Dist(OnFlight, OnBody) < Distance;
+}
+
 void UKPTools::PlaceRing(UInstancedStaticMeshComponent* Ring, float Radius, int32 Parts)
 {
 	constexpr float MeshLength = 100.f, Overlap = 1.3f;

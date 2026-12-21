@@ -1,9 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "KPGameMode.h"
+#include "KPTools.h"
 #include "KPFx.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "GameFramework/DamageType.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -223,7 +225,7 @@ bool FKPCombatFeedback::RunTest(const FString& Parameters)
 		TestNotNull(TEXT("Every audio enum has an imported sound"), GM->Sounds[i].Get());
 	for (int32 i = 0; i < 100; ++i)
 		GM->SpawnBurst(Original, 10.f, 55.f, FLinearColor(1, 3, 4), 0.2f);
-	TestEqual(TEXT("Crowded feedback stays within 48 pooled actors"), GM->FxPool.Num(), 48);
+	TestEqual(TEXT("Crowded feedback stays within the pool"), GM->FxPool.Num(), GM->MaxFx);
 	if (FApp::CanEverRender())
 	{
 		for (AKPFx* Fx : GM->FxPool) { Fx->SetActorHiddenInGame(true); Fx->SetActorTickEnabled(false); }
@@ -677,6 +679,21 @@ bool FKPStrains::RunTest(const FString& Parameters)
 	GM->Hazard = EKPHazard::None;
 	GM->HurtPlayer(1.f, EKPDmgSrc::Other, Origin);
 	TestTrue(TEXT("Short Circuit: the hazard starts"), GM->Hazard != EKPHazard::None);
+
+	// An enemy that falls out of the map must not keep the wave open.
+	GM->Strain = 0;
+	AKPEnemy* Lost = GM->SpawnEnemy(EKPEnemyType::Rusher, Origin + Away);
+	const int32 AliveBefore = GM->EnemiesAlive, KillsBefore = GM->Kills;
+	if (Lost) Lost->FellOutOfWorld(*GetDefault<UDamageType>());
+	TestEqual(TEXT("A lost enemy leaves the wave"), GM->EnemiesAlive, AliveBefore - 1);
+	TestEqual(TEXT("...but it is not a kill"), GM->Kills, KillsBefore);
+
+	// A fast bolt that starts in front of the player and ends behind them in one frame.
+	const FVector Chest = Pawn->GetActorLocation();
+	TestTrue(TEXT("A bolt cannot jump through the player"), UKPTools::DoesFlightHitPlayer(GM, Chest + FVector(400, 0, 0), Chest - FVector(400, 0, 0), 55.f));
+	TestFalse(TEXT("A bolt that stops at a wall in front does not hit"), UKPTools::DoesFlightHitPlayer(GM, Chest + FVector(400, 0, 0), Chest + FVector(150, 0, 0), 55.f));
+	TestTrue(TEXT("The first bolt of a fan hurts"), GM->CanBoltHurt());
+	TestFalse(TEXT("The others at the same moment do not"), GM->CanBoltHurt());
 
 	// The next map gets the damaged core, not a new one.
 	int32 Kit = -1;

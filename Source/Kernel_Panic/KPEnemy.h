@@ -36,6 +36,7 @@ public:
 	AKPEnemy();
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaTime) override;
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override { Die(false); } // the wave must not wait for it
 	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	/** Call this right after spawning. */
@@ -117,9 +118,10 @@ private:
 	float FireTimer = 2.f;    // ranged: next bolt
 	float SlamTimer = 6.f;    // Corrupted File: next slam
 	float SlamWindup = 0.f;   // > 0: stands still and glows before a slam
-	float SecondSlamIn = 0.f; // > 0: one more ring follows
+	bool bSecondSlam = false; // this slam is the second one of a pair
 	float DashTimer = 3.f;    // Corrupted File: next dash
 	float DashWindup = 0.f;   // > 0: stands still and glows before a dash
+	FVector DashDirection = FVector::ForwardVector; // fixed at the start of the warning, so a step to the side helps
 	float DashLeft = 0.f;     // > 0: dashing, touching hurts double
 	float LockTimer = 4.f;    // Ransomware: next ability lock
 	float FanTimer = 2.5f;    // Ransomware: next fan of bolts

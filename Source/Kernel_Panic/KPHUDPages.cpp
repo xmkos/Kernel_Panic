@@ -73,7 +73,7 @@ void AKPHUD::DrawStartPage()
 	const float ControlsWidth = FMath::Min(PageWidth, ScreenWidth * 0.5f - CardWidth - CardGap - PageLeft);
 	if (!bSmall && ControlsWidth >= 240.f) DrawControls(PageLeft, 350.f + PageSlide, ControlsWidth);
 
-	DrawCards(2, 330.f);
+	DrawCards(2, 330.f, 348.f); // the strain text needs the room above
 	const float Middle = ScreenWidth * 0.5f;
 	const float Y = (bSmall ? 770.f : 862.f) + PageSlide;
 	Label(TEXT("Choose your kit to start"), Middle, Y, 27.f, White, ScreenWidth - 2.f * Margin, 0.5f);
@@ -200,7 +200,7 @@ void AKPHUD::DrawCardsPage()
 }
 
 // The kit cards and the upgrade cards look the same. They stand side by side, or below each other on a small screen.
-FVector2f AKPHUD::DrawCards(int32 Count, float StackY)
+FVector2f AKPHUD::DrawCards(int32 Count, float StackY, float Top)
 {
 	const bool bStacked = ScreenWidth < SmallScreen;
 	const float SideBySideWidth = Count * CardWidth + (Count - 1) * CardGap;
@@ -212,7 +212,7 @@ FVector2f AKPHUD::DrawCards(int32 Count, float StackY)
 	CardRects.SetNum(Count);
 	for (int32 i = 0; i < Count; ++i)
 	{
-		const FVector2f Corner = bStacked ? FVector2f(Left, StackY + i * (FlatCardHeight + 18.f)) : FVector2f(Left + i * (CardWidth + CardGap) * Scale, 326.f);
+		const FVector2f Corner = bStacked ? FVector2f(Left, StackY + i * (FlatCardHeight + 18.f)) : FVector2f(Left + i * (CardWidth + CardGap) * Scale, Top);
 		const FVector2f Size = bStacked ? FVector2f(GroupWidth, FlatCardHeight) : FVector2f(CardWidth, CardHeight) * Scale;
 		CardRects[i] = FBox2f(Corner, Corner + Size);
 

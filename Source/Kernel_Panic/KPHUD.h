@@ -42,6 +42,10 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Kernel Panic|HUD")
 	EKPPage Page = EKPPage::None;
 
+	/** False for the first moment of a page, so a click that was meant for the fight does not pick a card. */
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|HUD")
+	bool IsPageReady() const { return Now - PageOpenedAt > 0.35; }
+
 	/** The card under the mouse, -1 = none. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Kernel Panic|HUD")
 	int32 HoveredCard = -1;
@@ -107,7 +111,7 @@ private:
 	float DrawSummary(float X, float Y, float Width); // returns the used width
 
 	// Cards (KPHUDPages.cpp)
-	FVector2f DrawCards(int32 Count, float StackY); // returns the left edge and the width of the group
+	FVector2f DrawCards(int32 Count, float StackY, float Top = 326.f); // returns the left edge and the width of the group
 	void DrawCard(int32 Slot, float X, float Y, float Scale, float Reveal);
 	void DrawFlatCard(int32 Slot, float X, float Y, float Width, float Height, float Reveal);
 	void UpdateHoveredCard();

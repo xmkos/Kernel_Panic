@@ -359,7 +359,14 @@ AKPFx* AKPGameMode::SpawnFx(bool bSphere, const FVector& At, const FRotator& Rot
 	}
 	else
 	{
-		Fx = FxPool[NextFx++ % MaxFx];
+		// A free effect first, so a long warning on the floor is not taken away in the middle of a fight.
+		for (int32 i = 0; i < MaxFx && !Fx; ++i)
+		{
+			AKPFx* Next = FxPool[(NextFx + i) % MaxFx];
+			if (IsValid(Next) && !Next->IsActorTickEnabled()) Fx = Next;
+		}
+		if (!Fx) Fx = FxPool[NextFx % MaxFx];
+		++NextFx;
 	}
 	if (IsValid(Fx)) Fx->Play(bSphere, At, Rotation, StartScale, EndScale, Color, Life, Opacity, bDome);
 	return Fx;

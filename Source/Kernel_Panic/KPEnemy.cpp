@@ -73,6 +73,7 @@ void AKPEnemy::Init(EKPEnemyType NewType, int32 Wave)
 	RestGlow = Strain.Color * 0.25f;
 	BodySize = Row.Size;
 	FireTimer = FMath::FRandRange(1.f, 2.5f);
+	RepathTimer = FMath::FRandRange(0.f, 0.3f); // a big wave must not search all paths in one frame
 
 	Body->SetStaticMesh(TypeMeshes[(int32)Type]);
 	Body->SetRelativeScale3D(FVector(BodySize));
@@ -171,11 +172,6 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 	SlamTimer -= DeltaTime;
 	DashTimer -= DeltaTime;
 	DashLeft = FMath::Max(0.f, DashLeft - DeltaTime);
-	if (SecondSlamIn > 0.f)
-	{
-		SecondSlamIn -= DeltaTime;
-		if (SecondSlamIn <= 0.f) SpawnShockwave();
-	}
 
 	if (SlamWindup > 0.f)
 	{
@@ -189,7 +185,7 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 		DashWindup -= DeltaTime;
 		if (DashWindup <= 0.f)
 		{
-			LaunchCharacter(ToPlayer.GetSafeNormal2D() * 1800.f + FVector(0.f, 0.f, 120.f), true, true);
+			LaunchCharacter(DashDirection * 1800.f + FVector(0.f, 0.f, 120.f), true, true);
 			DashLeft = 0.7f;
 			SetGlow(RestGlow);
 		}
@@ -203,7 +199,9 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 		SlamTimer = 7.f;
 		DashTimer = FMath::Max(DashTimer, 2.f); // no dash right after a slam
 		SlamWindup = 0.8f;
+		bSecondSlam = false;
 		FlashTime = 0.f;
+		if (!Game->bSlamHintShown) Game->ShowBanner(TEXT("IT WILL SLAM - JUMP over the ring!  [SPACE]"), 1.5);
 		SetGlow(GetSteadyGlow());
 		return;
 	}
@@ -211,6 +209,9 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 	{
 		DashTimer = 5.f;
 		DashWindup = 0.7f;
+		DashDirection = ToPlayer.GetSafeNormal2D();
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 8.f);
+		Game->SpawnBeam(Feet, Feet + DashDirection * 1200.f, 16.f, 16.f, FLinearColor(5.f, 1.2f, 0.1f), 1.f, 1.f);
 		FlashTime = 0.f;
 		SetGlow(GetSteadyGlow());
 		return;
@@ -221,8 +222,12 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 void AKPEnemy::Slam()
 {
 	SpawnShockwave();
-	if (Health < MaxHealth * 0.5f) SecondSlamIn = 0.7f; // angry: two rings
-	SetGlow(RestGlow);
+	if (Health < MaxHealth * 0.5f && !bSecondSlam) // angry: two rings, each with its own warning
+	{
+		bSecondSlam = true;
+		SlamWindup = 0.7f;
+	}
+	SetGlow(GetSteadyGlow());
 }
 
 void AKPEnemy::SpawnShockwave()
@@ -240,7 +245,15 @@ void AKPEnemy::SpawnShockwave()
 void AKPEnemy::TickRansomware(float DeltaTime)
 {
 	LockTimer -= DeltaTime;
-	if (LockTimer <= 0.f)
+	FanTimer -= DeltaTime;
+	const bool bNear = PlayerDistance < BossSight;
+	if (bNear && FlashTime <= 0.f) // purple = bolts, gold = lock
+	{
+		if (FanTimer < 0.5f) SetGlow(FLinearColor(4.f, 0.5f, 5.f));
+		else if (LockTimer < 0.7f) SetGlow(BaseColor * 4.f);
+		else SetGlow(RestGlow);
+	}
+	if (LockTimer <= 0.f && bNear)
 	{
 		LockTimer = 6.f;
 		Game->LockAbility(FMath::RandRange(0, 2), 4.f);
@@ -248,8 +261,7 @@ void AKPEnemy::TickRansomware(float DeltaTime)
 		SetGlow(BaseColor * 4.f);
 	}
 
-	FanTimer -= DeltaTime;
-	if (FanTimer <= 0.f && PlayerDistance < BossSight)
+	if (FanTimer <= 0.f && bNear)
 	{
 		FanTimer = 3.5f;
 		const FVector From = GetActorLocation() + FVector(0.f, 0.f, 40.f);
@@ -307,7 +319,8 @@ void AKPEnemy::MoveToward(const FVector& Target)
 {
 	const FVector Here = GetActorLocation();
 	RepathTimer -= GetWorld()->GetDeltaSeconds();
-	if (RepathTimer <= 0.f || FVector::Dist2D(Target, PathGoal) > 300.f)
+	const bool bGoalMoved = FVector::Dist2D(Target, PathGoal) > 300.f;
+	if (RepathTimer <= 0.f || (bGoalMoved && RepathTimer <= 0.25f))
 	{
 		RepathTimer = FMath::FRandRange(0.5f, 0.7f); // random, so not all enemies search in the same frame
 		PathGoal = Target;
@@ -338,9 +351,9 @@ void AKPEnemy::JumpIfStuck()
 
 void AKPEnemy::Knockback(const FVector& Direction, float Strength)
 {
-	if (bIsHookAnchor) return;
+	if (bIsHookAnchor || DashLeft > 0.f) return; // a bullet does not stop a dash
 	if (IsBossType() || Type == EKPEnemyType::Tank) Strength *= 0.2f;
-	LaunchCharacter(Direction.GetSafeNormal2D() * Strength + FVector(0.f, 0.f, Strength * 0.4f), true, true);
+	LaunchCharacter(Direction.GetSafeNormal2D() * Strength + FVector(0.f, 0.f, FMath::Min(Strength * 0.4f, 300.f)), true, !GetCharacterMovement()->IsFalling()); // no juggling into the sky
 }
 
 // ---------------------------------------------------------------- health
@@ -369,7 +382,7 @@ void AKPEnemy::ScaleHealth(float Factor)
 
 void AKPEnemy::HealFraction(float Fraction)
 {
-	if (!IsDead()) Health = FMath::Min(MaxHealth, Health + MaxHealth * Fraction);
+	if (!IsDead() && !bIsHookAnchor) Health = FMath::Min(MaxHealth, Health + MaxHealth * Fraction);
 }
 
 void AKPEnemy::Die(bool bCountAsKill)
@@ -383,7 +396,8 @@ void AKPEnemy::Die(bool bCountAsKill)
 		const int32 Pieces = bCountAsKill ? Game->EnemyStats[(int32)Type].SplitInto : 0;
 		for (int32 i = 0; i < Pieces; ++i)
 		{
-			Game->SpawnEnemy(EKPEnemyType::Rusher, GetActorLocation() + FRotator(0.f, i * 360.f / Pieces, 0.f).Vector() * 250.f);
+			AKPEnemy* Piece = Game->SpawnEnemy(EKPEnemyType::Rusher, GetActorLocation() + FRotator(0.f, i * 360.f / Pieces, 0.f).Vector() * 350.f);
+			if (Piece) Piece->ScaleHealth(0.5f);
 		}
 		Game->OnEnemyRemoved(this, bCountAsKill);
 	}
@@ -399,7 +413,7 @@ float AKPEnemy::GetBodyRadius() const { return Body->Bounds.SphereRadius * 0.6f;
 FLinearColor AKPEnemy::GetSteadyGlow() const
 {
 	if (SlamWindup > 0.f) return FLinearColor(0.6f, 5.f, 0.8f);
-	if (DashWindup > 0.f) return BaseColor * 4.f;
+	if (DashWindup > 0.f) return FLinearColor(5.f, 1.2f, 0.1f); // orange, like the line on the floor
 	return RestGlow;
 }
 

@@ -71,6 +71,7 @@ void AKPHUD::OpenPage(EKPPage NewPage)
 	PageOpenedAt = Now;
 	CardRects.Reset();
 	HoveredCard = -1;
+	HoveredButton = EKPButton::None;
 	for (float& Hover : CardHover) Hover = 0.f;
 }
 
@@ -135,9 +136,12 @@ void AKPHUD::Line(float X, float Y, float EndX, float EndY, const FLinearColor& 
 void AKPHUD::Label(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, float MaxWidth, float Align)
 {
 	if (MaxWidth > 0.f) Size *= FMath::Min(1.f, MaxWidth / FMath::Max(1.f, TextWidth(Text, Size)));
-	if (Align > 0.f) X -= TextWidth(Text, Size) * Align;
+	// The font has a smallest size. If the text is still too long then, squeeze it.
+	const float Squeeze = MaxWidth > 0.f ? FMath::Min(1.f, MaxWidth / FMath::Max(1.f, TextWidth(Text, Size))) : 1.f;
+	if (Align > 0.f) X -= TextWidth(Text, Size) * Squeeze * Align;
 
 	FCanvasTextItem Item(FVector2D(X, Y) * PixelsPerUnit, FText::FromString(Text), GetFont(Size), Color);
+	Item.Scale = FVector2D(Squeeze, 1.0);
 	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, Color.A * 0.8f), FVector2D(PixelsPerUnit));
 	Canvas->DrawItem(Item);
 }

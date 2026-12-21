@@ -83,7 +83,7 @@ FKPHazardStats AKPGameMode::GetHazardStats() const
 
 bool AKPGameMode::IsHazardDue() const
 {
-	return Hazard == EKPHazard::None && HazardNextAt >= 0.0 && GameNow() >= HazardNextAt && EnemiesAlive > 0 && !bChoosingUpgrade;
+	return Hazard == EKPHazard::None && HazardNextAt >= 0.0 && GameNow() >= HazardNextAt && EnemiesAlive > 0 && !bChoosingUpgrade && !bFinalBossDying;
 }
 
 bool AKPGameMode::IsHazardLive() const
@@ -229,10 +229,14 @@ void AKPGameMode::MoveClockWalls()
 	ClockTimeBefore = ClockTimeNow;
 	ClockTimeNow = bLive ? GameNow() - HazardLiveAt : 0.f;
 
-	const TCHAR* Way = ClockDirection > 0.f ? TEXT("EAST >>>") : TEXT("<<< WEST");
-	if (GameNow() < HazardLiveAt) ShowBanner(FString::Printf(TEXT("CLOCK EDGE / JUMP  %s  %.1f"), Way, HazardLiveAt - GameNow()), 0.5);
-	else if (bLive) ShowBanner(FString::Printf(TEXT("CLOCK EDGE / LIVE  %s"), Way), 0.5);
-	BannerStartedAt = RealNow() - 1.0; // the text changes every frame and must not fade in each time
+	// Where the wall goes, as the player sees it.
+	const FRotator Look(0.f, GetPlayer() ? GetPlayer()->GetControlRotation().Yaw : 0.f, 0.f);
+	const FVector Seen = Look.UnrotateVector(FVector(ClockDirection, 0.f, 0.f));
+	const TCHAR* Way = FMath::Abs(Seen.Y) > 0.7f ? (Seen.Y > 0.f ? TEXT("TO THE RIGHT >>>") : TEXT("<<< TO THE LEFT")) : Seen.X > 0.f ? TEXT("FROM BEHIND") : TEXT("FROM THE FRONT");
+	const bool bFree = BannerUntil <= RealNow() || Banner.StartsWith(TEXT("CLOCK EDGE")); // do not wipe out the text of a boss
+	if (bFree && GameNow() < HazardLiveAt) ShowBanner(FString::Printf(TEXT("CLOCK EDGE / JUMP  %s  %.1f"), Way, HazardLiveAt - GameNow()), 0.5);
+	else if (bFree && bLive) ShowBanner(FString::Printf(TEXT("CLOCK EDGE / LIVE  %s"), Way), 0.5);
+	if (bFree) BannerStartedAt = RealNow() - 1.0; // the text changes every frame and must not fade in each time
 
 	for (int32 Tile = 0; Tile < ClockWalls.Num(); ++Tile)
 	{

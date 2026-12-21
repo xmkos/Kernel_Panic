@@ -328,6 +328,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Damage")
 	bool CanPlayerBeHurt() const;
 
+	/** Several bolts of one fan can arrive together. Only the first one counts, for a moment. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Damage")
+	bool CanBoltHurt();
+
 	/** False during a pause, after the run, with kp.God, and under the firewall. */
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Damage")
 	bool CanCoreBeHurt() const;
@@ -466,6 +470,7 @@ public:
 	float LockTimeLeft(int32 Ability) const;
 	float GetAbilityCooldown(int32 Ability) const;
 	float GetAbilityReadyFraction(int32 Ability) const;
+	float GetFirewallTimeLeft() const { return FMath::Max(0.f, (float)(FirewallUntil - GameNow())); }
 	float GetFirewallCooldown() const { return FMath::Max(0.f, FirewallCooldown); }
 	float OverheatLeft() const; // seconds, 0 = cool
 	bool IsOverheated() const { return OverheatLeft() > 0.f; }
@@ -542,7 +547,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Assets") TSubclassOf<AActor> ShockwaveClass;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Assets") TSubclassOf<AActor> LogicBombClass;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Assets") TObjectPtr<USoundBase> MenuMusic;
-	UPROPERTY(EditAnywhere, Category = "Assets") int32 MaxFx = 48;
+	UPROPERTY(EditAnywhere, Category = "Assets") int32 MaxFx = 96;
 
 	// ------------------------------------------------------------------------------------------------
 	// Player numbers. These are the start values; kits and cards change them during a run.
@@ -647,6 +652,8 @@ public:
 	int32 BurstLeft = 0;
 	double BurstNextAt = 0.0;
 	int32 ComboStep = 0;         // last step of the melee combo, 0 = none
+	bool bFinalBossDying = false; // the run is as good as won: nothing can hurt any more
+	double LastBoltHitAt = -1.0;
 	double DashGraceUntil = 0.0; // the player takes no damage until then
 
 	/** The hazard that runs now: warning or live. */
@@ -666,7 +673,7 @@ private:
 	void ShiftRealTimers(double Seconds);
 
 	// Combat (KPGameModeCombat.cpp)
-	AKPEnemy* FindAssistTarget(const FVector& CameraAt, const FVector& LookDirection) const;
+	AKPEnemy* FindAssistTarget(const FVector& CameraAt, const FVector& LookDirection, float MinDistance) const;
 	void AddShotHit(AKPEnemy* Enemy, const FVector& At, float Distance, float Damage);
 	void DrawLightning(const FVector& From, const FVector& To, const FKPRanged& WeaponStats);
 	void MarkHit(bool bKill, double Seconds);

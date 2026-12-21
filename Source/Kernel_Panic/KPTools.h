@@ -21,6 +21,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Tools", meta = (WorldContext = "WorldContext"))
 	static bool IsNearPlayer(const UObject* WorldContext, const FVector& Point, float Distance);
 
+	/** True if something that flies from one point to the other comes closer to the body of the player than Distance (cm). */
+	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Tools", meta = (WorldContext = "WorldContext"))
+	static bool DoesFlightHitPlayer(const UObject* WorldContext, const FVector& From, const FVector& To, float Distance);
+
 	/** Puts the parts of a ring in a circle. They get longer when the ring grows, so it has no gaps. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Tools")
 	static void PlaceRing(UInstancedStaticMeshComponent* Ring, float Radius, int32 Parts);

@@ -275,13 +275,14 @@ void AKPEnemy::StartHook()
 	{
 		const FVector CoreAt = Core->GetActorLocation();
 		AttackTarget = FVector((AttackStart.X + CoreAt.X) * 0.5f, (AttackStart.Y + CoreAt.Y) * 0.5f, AttackStart.Z);
-		Game->SpawnBeam(GetActorLocation() + FVector(0.f, 0.f, 150.f), CoreAt, 8.f, 8.f, SourceColor, 1.f, 9.f);
+		Game->SpawnBeam(GetActorLocation() + FVector(0.f, 0.f, 150.f), CoreAt, 8.f, 8.f, SourceColor, 1.f, HookEndsAt);
 	}
 
 	// A square with a cross: here the anchor will stand.
-	DrawOutline(AttackTarget, FVector::ForwardVector, 100.f, 100.f, 9.f);
-	Game->SpawnBeam(AttackTarget + FVector(-100.f, -100.f, 8.f), AttackTarget + FVector(100.f, 100.f, 8.f), 10.f, 10.f, DangerColor, 1.f, 9.f);
-	Game->SpawnBeam(AttackTarget + FVector(-100.f, 100.f, 8.f), AttackTarget + FVector(100.f, -100.f, 8.f), 10.f, 10.f, DangerColor, 1.f, 9.f);
+	DrawOutline(AttackTarget, FVector::ForwardVector, 100.f, 100.f, HookEndsAt);
+	Game->SpawnBeam(AttackTarget + FVector(-100.f, -100.f, 8.f), AttackTarget + FVector(100.f, 100.f, 8.f), 10.f, 10.f, DangerColor, 1.f, HookEndsAt);
+	Game->SpawnBeam(AttackTarget + FVector(-100.f, 100.f, 8.f), AttackTarget + FVector(100.f, -100.f, 8.f), 10.f, 10.f, DangerColor, 1.f, HookEndsAt);
+	Game->ShowBanner(TEXT("THE ROOTKIT TAPS THE CORE - destroy the blue anchor!"), 2.5);
 }
 
 // Three spots around the boss. If one is blocked, the next free place on the circle is used.
@@ -444,6 +445,7 @@ void AKPEnemy::BeginRootkitDeath()
 {
 	bDying = true;
 	DyingTime = 0.f;
+	if (Game && Game->Wave >= Game->FinalWave) Game->bFinalBossDying = true;
 	bForkPending = false;
 	EndAttack(0.f);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);

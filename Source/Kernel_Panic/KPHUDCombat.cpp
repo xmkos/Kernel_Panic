@@ -93,7 +93,7 @@ void AKPHUD::DrawCoreBar()
 	Bar(X, 55.f, Width, 5.f, Health, Color);
 
 	const float Cooldown = Game->GetFirewallCooldown();
-	if (Game->IsFirewallUp()) Label(TEXT("FIREWALL ACTIVE / CORE PROTECTED"), X, 70.f, 13.f, Cyan, Width);
+	if (Game->IsFirewallUp()) Label(FString::Printf(TEXT("FIREWALL ACTIVE / CORE PROTECTED  %.0fs"), FMath::CeilToFloat(Game->GetFirewallTimeLeft())), X, 70.f, 13.f, Cyan, Width);
 	else if (Game->IsLocked(2)) Label(TEXT("FIREWALL LOCKED / SEE [ E ]"), X, 70.f, 13.f, Gold, Width);
 	else if (Cooldown > 0.f) Label(FString::Printf(TEXT("FIREWALL / %.1fs"), Cooldown), X, 70.f, 13.f, Muted, Width);
 	else Label(TEXT("[ E ] FIREWALL READY"), X, 70.f, 13.f, Muted, Width);
@@ -190,7 +190,7 @@ void AKPHUD::DrawAbility(int32 Ability, float X, float Y, float Width)
 	}
 	else if (bEmpty)
 	{
-		State = TEXT("empty - find a driver");
+		State = TEXT("find a driver");
 		StateColor = Muted;
 	}
 	else

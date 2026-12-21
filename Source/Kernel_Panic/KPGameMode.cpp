@@ -307,7 +307,7 @@ AKPEnemy* AKPGameMode::SpawnEnemy(EKPEnemyType Type, const FVector& Location)
 	// A place next to a dead enemy can be inside a wall: move it to the nearest walkable floor.
 	FNavLocation OnFloor;
 	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	const FVector Place = Navigation && Navigation->ProjectPointToNavigation(Location, OnFloor, FVector(300.f, 300.f, 500.f)) ? OnFloor.Location : Location;
+	const FVector Place = Navigation && Navigation->ProjectPointToNavigation(Location, OnFloor, FVector(300.f, 300.f, 500.f)) ? OnFloor.Location : FindSpawnPoint();
 	AKPEnemy* Enemy = GetWorld()->SpawnActor<AKPEnemy>(Place + FVector(0.f, 0.f, AboveFloor), FRotator::ZeroRotator, Rules);
 	if (!Enemy) return nullptr;
 
@@ -367,6 +367,8 @@ void AKPGameMode::DrawCards()
 	for (int32 i = 0; i < Cards.Num(); ++i)
 	{
 		const FKPCard& Card = Cards[i];
+		const bool bUseless = Card.Effect == EKPCardEffect::Pierce && HasRangedWeapon() && GetRangedStats().MaxHits > 0; // these weapons have a fixed number of hits
+		if (bUseless) continue;
 		float Weight = 1.f;
 		if (Card.Affinity == 1 && Kit == 0) Weight = 2.f;
 		if (Card.Affinity == 2 && Kit == 1) Weight = 2.5f;
@@ -430,8 +432,16 @@ FString AKPGameMode::BestCard() const
 
 // ---------------------------------------------------------------- questions about the run
 
-bool AKPGameMode::CanPlayerBeHurt() const { return IsFighting() && !bGodMode && GameNow() >= DashGraceUntil; }
-bool AKPGameMode::CanCoreBeHurt() const { return IsFighting() && !bGodMode && !IsFirewallUp(); }
+bool AKPGameMode::CanPlayerBeHurt() const { return IsFighting() && !bGodMode && !bFinalBossDying && GameNow() >= DashGraceUntil; }
+bool AKPGameMode::CanCoreBeHurt() const { return IsFighting() && !bGodMode && !bFinalBossDying && !IsFirewallUp(); }
+
+bool AKPGameMode::CanBoltHurt()
+{
+	if (GameNow() - LastBoltHitAt < 0.15) return false;
+	LastBoltHitAt = GameNow();
+	return true;
+}
+
 bool AKPGameMode::IsFirewallUp() const { return GameNow() < FirewallUntil; }
 bool AKPGameMode::IsLocked(int32 Ability) const { return LockTimeLeft(Ability) > 0.f; }
 float AKPGameMode::LockTimeLeft(int32 Ability) const { return LockedUntil.IsValidIndex(Ability) ? FMath::Max(0.f, (float)(LockedUntil[Ability] - GameNow())) : 0.f; }

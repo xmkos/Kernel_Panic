@@ -53,7 +53,8 @@ TArray<AKPEnemy*> AKPGameMode::FindEnemiesInSwing(APawn* Player, float Reach, fl
 }
 
 // The visible enemy closest to the crosshair, inside a cone that grows with AimAssist.
-AKPEnemy* AKPGameMode::FindAssistTarget(const FVector& CameraAt, const FVector& LookDirection) const
+// The camera is behind the player, so enemies between the camera and the player do not count.
+AKPEnemy* AKPGameMode::FindAssistTarget(const FVector& CameraAt, const FVector& LookDirection, float MinDistance) const
 {
 	const float ConeDegrees = AimAssist * MaxAssistDegrees;
 	if (ConeDegrees <= 0.f) return nullptr;
@@ -64,7 +65,7 @@ AKPEnemy* AKPGameMode::FindAssistTarget(const FVector& CameraAt, const FVector& 
 	{
 		const FVector ToEnemy = It->GetAimPoint() - CameraAt;
 		const float Cosine = FVector::DotProduct(ToEnemy.GetSafeNormal(), LookDirection);
-		if (It->IsDead() || ToEnemy.Size() > AssistRange || Cosine <= BestCosine) continue;
+		if (It->IsDead() || ToEnemy.Size() > AssistRange || Cosine <= BestCosine || FVector::DotProduct(ToEnemy, LookDirection) <= MinDistance) continue;
 
 		FHitResult Wall;
 		const bool bBehindWall = GetWorld()->LineTraceSingleByObjectType(Wall, CameraAt, It->GetAimPoint(), WallsAndFloor);
@@ -115,22 +116,25 @@ void AKPGameMode::AimShot(APlayerController* Shooter, bool bBurstShot)
 	Shot.Controller = Shooter;
 	Shot.Shooter = Player;
 
-	// What is under the crosshair?
+	// The shot leaves from the right shoulder.
+	Shot.Muzzle = Player->GetActorLocation() + Player->GetActorRightVector() * 35.f + Player->GetActorForwardVector() * 40.f + FVector(0.f, 0.f, 50.f);
+
+	// What is under the crosshair? The search starts next to the muzzle: things behind the player are no target.
 	FVector CameraAt;
 	FRotator Look;
 	Shooter->GetPlayerViewPoint(CameraAt, Look);
+	const float ToMuzzle = FMath::Max(0.f, FVector::DotProduct(Shot.Muzzle - CameraAt, Look.Vector()));
 	FVector AimPoint = CameraAt + Look.Vector() * 10000.f;
 	FHitResult Seen;
 	const FCollisionQueryParams IgnorePlayer(TEXT("KPShot"), false, Player);
-	if (GetWorld()->LineTraceSingleByChannel(Seen, CameraAt, AimPoint, ECC_Visibility, IgnorePlayer)) AimPoint = Seen.ImpactPoint;
+	if (GetWorld()->LineTraceSingleByChannel(Seen, CameraAt + Look.Vector() * ToMuzzle, AimPoint, ECC_Visibility, IgnorePlayer)) AimPoint = Seen.ImpactPoint;
 
 	// An enemy close to the crosshair pulls the shot to its middle.
-	Shot.AssistTarget = FindAssistTarget(CameraAt, Look.Vector());
+	Shot.AssistTarget = FindAssistTarget(CameraAt, Look.Vector(), ToMuzzle);
 	if (Shot.AssistTarget) AimPoint = Shot.AssistTarget->GetAimPoint();
 
-	// The shot leaves from the right shoulder.
-	Shot.Muzzle = Player->GetActorLocation() + Player->GetActorRightVector() * 35.f + Player->GetActorForwardVector() * 40.f + FVector(0.f, 0.f, 50.f);
 	Shot.Direction = (AimPoint - Shot.Muzzle).GetSafeNormal();
+	if (FVector::DotProduct(Shot.Direction, Look.Vector()) <= 0.f) Shot.Direction = Look.Vector(); // a wall right at the muzzle
 }
 
 // Walls stop a thin line. Enemies are hit by a thick tube around it, so a near miss on a small fast enemy still counts.
@@ -316,7 +320,7 @@ TArray<AKPEnemy*> AKPGameMode::StartDash(APawn* Player, float Length)
 	{
 		const FVector At = It->GetActorLocation();
 		const float SideGap = FMath::PointDistToSegment(FVector(At.X, At.Y, 0.f), FVector(Start.X, Start.Y, 0.f), FVector(End.X, End.Y, 0.f));
-		if (!It->IsDead() && SideGap <= DashHitWidth && FMath::Abs(At.Z - Start.Z) <= MaxHeightGap) Found.Add(*It);
+		if (!It->IsDead() && SideGap <= DashHitWidth + It->GetSimpleCollisionRadius() * 0.5f && FMath::Abs(At.Z - Start.Z) <= MaxHeightGap) Found.Add(*It);
 	}
 
 	Dash = FDash();
@@ -369,6 +373,8 @@ void AKPGameMode::TickDash(bool bForceEnd)
 		Hero->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 		FVector& Velocity = Hero->GetCharacterMovement()->Velocity;
 		Velocity = FVector(0.f, 0.f, Velocity.Z);
+		// With few frames per second the flight is too long: back to the planned end.
+		if (FVector::Dist2D(Hero->GetActorLocation(), Dash.From) > Dash.Length) Hero->SetActorLocation(FVector(Dash.To.X, Dash.To.Y, Hero->GetActorLocation().Z), true);
 	}
 
 	// Arrow head at the end point
