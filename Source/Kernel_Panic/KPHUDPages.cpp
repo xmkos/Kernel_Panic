@@ -103,7 +103,7 @@ void AKPHUD::DrawControls(float X, float Y, float Width)
 void AKPHUD::DrawPausedPage()
 {
 	Label(TEXT("Paused"), PageLeft, 120.f + PageSlide, 60.f, White, PageWidth);
-	Label(FString::Printf(TEXT("%s   /   wave %d of %d   /   %s"), *Game->GetLevelInfo(Game->Wave).Name, Game->Wave, Game->FinalWave, *Clock(Game->GetRunTime())), PageLeft, 205.f + PageSlide, 20.f, Muted, PageWidth);
+	Label(FString::Printf(TEXT("%s   /   wave %d of %d   /   %s"), *Game->GetLevelInfo(Game->GetShownWave()).Name, Game->GetShownWave(), Game->FinalWave, *Clock(Game->GetRunTime())), PageLeft, 205.f + PageSlide, 20.f, Muted, PageWidth);
 	if (Game->Strain > 0) Label(FString::Printf(TEXT("Strain:  %s.  %s"), *Game->GetStrain().Name, *Game->GetStrain().Desc), PageLeft, 238.f + PageSlide, 17.f, Cyan, PageWidth);
 	DrawControls(PageLeft, 280.f + PageSlide, PageWidth);
 
@@ -194,7 +194,8 @@ void AKPHUD::DrawCardsPage()
 	const int32 Count = FMath::Min(3, Game->UpgradeOffer.Num());
 	const FVector2f Group = DrawCards(Count, 250.f);
 	Label(TEXT("Install a patch"), Group.X, bSmall ? 128.f : 158.f, 44.f, White, Group.Y);
-	Label(FString::Printf(TEXT("Wave %02d cleared. Install one upgrade."), Game->Wave), Group.X, bSmall ? 193.f : 222.f, 20.f, Muted, Group.Y);
+	const FString Cleared = Game->IsBossWave() ? Game->GetLevelInfo(Game->Wave).Name + TEXT(" IS CLEAN - the infection spreads.") : FString::Printf(TEXT("Wave %02d cleared."), Game->Wave);
+	Label(Cleared + TEXT("  Install one upgrade."), Group.X, bSmall ? 193.f : 222.f, 20.f, Muted, Group.Y);
 	Label(TEXT("[ 1 / 2 / 3 ] or click a card.  Time is frozen until you choose."), Group.X, bSmall ? 262.f + Count * 214.f : 886.f, 18.f, Muted, Group.Y);
 }
 

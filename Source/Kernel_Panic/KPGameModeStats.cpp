@@ -77,6 +77,7 @@ void AKPGameMode::RecordStat(EKPStat Which, int32 Amount)
 void AKPGameMode::RecordWaveEnd()
 {
 	Stats.WaveSeconds.Add((float)(RealNow() - Stats.WaveStartedAt));
+	Stats.WaveStartedAt = 0.0; // between two waves
 }
 
 void AKPGameMode::RecordCard(int32 CardIndex)
@@ -116,7 +117,7 @@ void AKPGameMode::WriteRunLine(const FString& Result)
 	for (int32 i = 0; i < (int32)EKPStat::Count; ++i) Fields.Add(Field(CounterNames[i], FString::FromInt(Stats.Counters[i])));
 	Fields.Add(Field(TEXT("aim_assist"), Number(AimAssist)));
 	Fields.Add(Field(TEXT("wave_seconds"), TEXT("[") + FString::Join(Waves, TEXT(",")) + TEXT("]")));
-	Fields.Add(Field(TEXT("death_wave_time"), Number(RealNow() - Stats.WaveStartedAt)));
+	Fields.Add(Field(TEXT("death_wave_time"), Number(Stats.WaveStartedAt > 0.0 ? (PauseStartedAt >= 0.0 ? PauseStartedAt : RealNow()) - Stats.WaveStartedAt : 0.0)));
 	Fields.Add(Field(TEXT("enemies_alive"), FString::FromInt(EnemiesAlive)));
 	Fields.Add(Field(TEXT("offers"), TextList(Stats.Offers)));
 	Fields.Add(Field(TEXT("picks"), TextList(Stats.Picks)));

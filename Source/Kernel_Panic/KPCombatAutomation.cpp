@@ -642,9 +642,9 @@ bool FKPStrains::RunTest(const FString& Parameters)
 
 	// Trojan: a dead tank leaves three small rushers.
 	GM->Strain = Find(EKPStrainRule::TanksSplit);
-	const int32 Before = CountOf(AKPEnemy::StaticClass());
+	const int32 EnemiesBefore = CountOf(AKPEnemy::StaticClass());
 	GM->DealEnemyDamage(Put(EKPEnemyType::Tank, Away), 1000.f, PC, Pawn);
-	TestEqual(TEXT("Trojan: three rushers come out of a tank"), CountOf(AKPEnemy::StaticClass()) - Before, 3);
+	TestEqual(TEXT("Trojan: three rushers come out of a tank"), CountOf(AKPEnemy::StaticClass()) - EnemiesBefore, 3);
 	for (TActorIterator<AKPEnemy> It(World); It; ++It) It->Destroy();
 
 	// Logic Bomb: a dead virus leaves a bomb, and the bomb hurts the others.
@@ -677,6 +677,22 @@ bool FKPStrains::RunTest(const FString& Parameters)
 	GM->Hazard = EKPHazard::None;
 	GM->HurtPlayer(1.f, EKPDmgSrc::Other, Origin);
 	TestTrue(TEXT("Short Circuit: the hazard starts"), GM->Hazard != EKPHazard::None);
+
+	// The next map gets the damaged core, not a new one.
+	int32 Kit = -1;
+	float Health = 0.f, CoreHealth = 0.f, RunTime = 0.f;
+	GM->CoreHealth = 123.f;
+	GM->SaveRunForNextLevel();
+	GM->bTraveling = false;
+	GM->LoadSavedRun(Kit, Health, CoreHealth, RunTime);
+	TestEqual(TEXT("The core keeps its health on the next map"), CoreHealth, 123.f);
+
+	// Reading the cards takes no run time.
+	const float Before = GM->GetRunTime();
+	GM->FreezeForCards(true);
+	FPlatformProcess::Sleep(0.3f);
+	GM->FreezeForCards(false);
+	TestTrue(TEXT("The run clock stands still during the card choice"), GM->GetRunTime() - Before < 0.1f);
 
 	GM->Strain = 0;
 	GM->EnemiesAlive = 0;

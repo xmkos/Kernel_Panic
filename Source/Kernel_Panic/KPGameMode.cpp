@@ -25,7 +25,7 @@ namespace
 		bool bValid = false;
 		int32 Wave = 0, Kills = 0, Kit = 0;
 		int32 Strain = 0, StartRangedWeapon = 0, StartMeleeWeapon = 0;
-		float RunTime = 0.f, Health = 0.f;
+		float RunTime = 0.f, Health = 0.f, CoreHealth = 0.f;
 		TArray<int32> PickedCards;
 		FKPRunStats Stats;
 	};
@@ -51,6 +51,7 @@ void AKPGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bCarryPending = CarriedRun.bValid && UGameplayStatics::HasOption(Options, TEXT("KPCarry"));
 	if (!bCarryPending) ClearSavedRun();
+	Stats.bSynthetic = bGodMode; // kp.God stays on after a restart
 }
 
 void AKPGameMode::SetPlayerDefaults(APawn* PlayerPawn)
@@ -144,7 +145,7 @@ void AKPGameMode::TogglePause()
 	if (!UGameplayStatics::SetGamePaused(this, bPause)) return;
 
 	if (bPause) PauseStartedAt = RealNow();
-	else ShiftRealTimers(RealNow() - PauseStartedAt);
+	else if (PauseStartedAt >= 0.0) ShiftRealTimers(RealNow() - PauseStartedAt);
 	bWaitForTriggerRelease = true; // the click on Resume must not shoot
 	Player->SetIgnoreMoveInput(bPause);
 	Player->SetIgnoreLookInput(bPause);
@@ -157,6 +158,14 @@ void AKPGameMode::ShiftRealTimers(double Seconds)
 	PauseStartedAt = -1.0;
 	for (double* Timer : { &BannerStartedAt, &BannerUntil, &HitMarkerUntil, &HurtFlashUntil, &CoreFlashUntil, &LastHurtTime, &LastHurtSoundAt, &LastCoreSoundAt }) *Timer += Seconds;
 	if (HitStopUntil > 0.0) HitStopUntil += Seconds;
+	if (Stats.WaveStartedAt > 0.0) Stats.WaveStartedAt += Seconds;
+}
+
+void AKPGameMode::FreezeForCards(bool bFreeze)
+{
+	if (!UGameplayStatics::SetGamePaused(this, bFreeze)) return;
+	if (bFreeze) PauseStartedAt = RealNow();
+	else if (PauseStartedAt >= 0.0) ShiftRealTimers(RealNow() - PauseStartedAt);
 }
 
 bool AKPGameMode::WantsPlainRun()
@@ -168,6 +177,12 @@ void AKPGameMode::UnlockPlayerControls()
 {
 	GetPlayer()->SetIgnoreMoveInput(false);
 	GetPlayer()->SetIgnoreLookInput(false);
+}
+
+void AKPGameMode::LockPlayerControls()
+{
+	GetPlayer()->SetIgnoreMoveInput(true);
+	GetPlayer()->SetIgnoreLookInput(true);
 }
 
 void AKPGameMode::MultiplyWalkSpeed(float Factor)
@@ -182,11 +197,11 @@ void AKPGameMode::HealPlayer(float Amount)
 
 void AKPGameMode::SaveRunForNextLevel()
 {
-	CarriedRun = { true, Wave, Kills, Kit, Strain, StartRangedWeapon, StartMeleeWeapon, GetRunTime(), PlayerHealth, PickedCards, Stats };
+	CarriedRun = { true, Wave, Kills, Kit, Strain, StartRangedWeapon, StartMeleeWeapon, GetRunTime(), PlayerHealth, CoreHealth, PickedCards, Stats };
 	bTraveling = true;
 }
 
-void AKPGameMode::LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime)
+void AKPGameMode::LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedCoreHealth, float& CarriedRunTime)
 {
 	Wave = CarriedRun.Wave;
 	Kills = CarriedRun.Kills;
@@ -197,6 +212,7 @@ void AKPGameMode::LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& C
 	Stats = CarriedRun.Stats;
 	CarriedKit = CarriedRun.Kit;
 	CarriedHealth = CarriedRun.Health;
+	CarriedCoreHealth = CarriedRun.CoreHealth;
 	CarriedRunTime = CarriedRun.RunTime;
 	bCarryPending = false;
 	ClearSavedRun();
@@ -221,6 +237,7 @@ void AKPGameMode::BeginWave()
 		const FString MapName = GetWorld()->GetMapName(); // has a prefix in the editor
 		const int32 Level = Levels.IndexOfByPredicate([&MapName](const FKPLevel& Row) { return MapName.EndsWith(FPackageName::GetShortName(Row.Map)); });
 		Wave = FMath::Max(0, Level) * WavesPerLevel;
+		if (Wave > 0) Stats.bSynthetic = true; // a short run on a later map is not a record
 	}
 	++Wave;
 	WaveDelay = 2.f;

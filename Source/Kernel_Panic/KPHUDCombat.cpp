@@ -69,12 +69,12 @@ void AKPHUD::DrawRunInfo()
 	const bool bNarrow = ScreenWidth < NarrowScreen;
 	const float Y = bNarrow ? 116.f : 28.f;
 	const FString Info = FString::Printf(TEXT("WAVE %d/%d   /   %02d alive   /   %d kills   /   %s"),
-		AKPGameMode::WaveInLevel(Game->Wave), AKPGameMode::WavesPerLevel, Game->EnemiesAlive, Game->Kills, *Clock(Game->GetRunTime()));
+		AKPGameMode::WaveInLevel(Game->GetShownWave()), AKPGameMode::WavesPerLevel, Game->EnemiesAlive, Game->Kills, *Clock(Game->GetRunTime()));
 	Label(Info, Margin, Y, 16.f, White, ScreenWidth - 2.f * Margin);
 	Label(TEXT("ESC / P  pause"), Margin, Y + 25.f, 13.f, Muted);
 
 	if (bNarrow) return;
-	const FString Level = FString::Printf(TEXT("%s / LEVEL %02d"), *Game->GetLevelInfo(Game->Wave).Name, AKPGameMode::LevelOf(Game->Wave) + 1);
+	const FString Level = FString::Printf(TEXT("%s / LEVEL %02d"), *Game->GetLevelInfo(Game->GetShownWave()).Name, AKPGameMode::LevelOf(Game->GetShownWave()) + 1);
 	Label(Level, ScreenWidth - Margin, 28.f, 13.f, Muted, 0.f, 1.f);
 	if (Game->Strain > 0) Label(FString::Printf(TEXT("STRAIN / %s"), *Game->GetStrain().Name), ScreenWidth - Margin, 48.f, 13.f, Gold, 0.f, 1.f);
 }

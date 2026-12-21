@@ -82,7 +82,7 @@ void AKPGameMode::DebugJumpToWave(int32 NewWave)
 	if (bChoosingUpgrade)
 	{
 		bChoosingUpgrade = false;
-		UGameplayStatics::SetGamePaused(this, false);
+		FreezeForCards(false);
 	}
 
 	// The enemies of the old wave just vanish: no kills, no cards.

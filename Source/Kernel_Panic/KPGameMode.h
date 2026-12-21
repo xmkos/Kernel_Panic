@@ -158,9 +158,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
 	void TogglePause();
 
+	/** Freezes the game and the run clock while the player chooses a card. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
+	void FreezeForCards(bool bFreeze);
+
 	/** Lets the player move and look again after the start screen. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
 	void UnlockPlayerControls();
+
+	/** The run is over: the drone stays where it is. */
+	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
+	void LockPlayerControls();
 
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
 	void MultiplyWalkSpeed(float Factor);
@@ -175,7 +183,7 @@ public:
 
 	/** Reads back what SaveRunForNextLevel kept. Also sets the wave, the kills and the picked cards. */
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
-	void LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedRunTime);
+	void LoadSavedRun(int32& CarriedKit, float& CarriedHealth, float& CarriedCoreHealth, float& CarriedRunTime);
 
 	UFUNCTION(BlueprintCallable, Category = "Kernel Panic|Run")
 	void ClearSavedRun();
@@ -452,6 +460,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") static int32 LevelOf(int32 WaveNumber) { return FMath::Clamp((WaveNumber - 1) / WavesPerLevel, 0, 2); }
 	UFUNCTION(BlueprintPure, Category = "Kernel Panic|Query") static int32 WaveInLevel(int32 WaveNumber) { return (FMath::Max(WaveNumber, 1) - 1) % WavesPerLevel + 1; }
 
+	// The wave for the screen. After a map change the next wave already counts, or the old level name would stay for two seconds.
+	int32 GetShownWave() const { return Wave == 0 || (IsBossWave() && EnemiesAlive == 0 && !bChoosingUpgrade && !bRunWon && !bRunLost) ? Wave + 1 : Wave; }
+
 	float LockTimeLeft(int32 Ability) const;
 	float GetAbilityCooldown(int32 Ability) const;
 	float GetAbilityReadyFraction(int32 Ability) const;
@@ -594,6 +605,7 @@ public:
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") bool bChoosingUpgrade = false;
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") bool bWaitForTriggerRelease = false; // the click on a card must not shoot
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") bool bSlamHintShown = false;
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "State") bool bTraveling = false; // the next map is opening
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State") FString FailureReason;
 
 	UPROPERTY(Transient, BlueprintReadWrite, Category = "State|Timers") float WaveDelay = 2.f;       // seconds until the next wave
@@ -614,7 +626,8 @@ public:
 
 	FKPRunStats Stats;
 	TWeakObjectPtr<AKPEnemy> Boss; // the boss bar shows this one
-	bool bCarryPending = false;    // this map was opened by TravelToNextLevel
+	/** This run comes from the level before, so there is no start page. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "State") bool bCarryPending = false; // this map was opened by TravelToNextLevel
 	float FinalRunTime = 0.f;
 
 	// Screen
@@ -722,7 +735,6 @@ private:
 	double LastHurtShakeAt = 0.0, LastHurtSoundAt = 0.0, LastCoreSoundAt = 0.0, LastDeniedAt = 0.0, CoreFlashUntil = 0.0;
 	double PauseStartedAt = -1.0, PausedSeconds = 0.0;
 	int32 NextFx = 0;
-	bool bTraveling = false;
 
 	TArray<FBox> SurgeLines;
 	TArray<FFloorDisc> HeatPlates, FanPads;

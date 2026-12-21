@@ -282,8 +282,8 @@ void AKPGameMode::StrikeEnemy(AKPEnemy* Enemy, float Damage, APawn* Player, floa
 
 int32 AKPGameMode::NextComboStep()
 {
-	const bool bTooLate = RealNow() - ComboLastAt > ComboResetTime;
-	ComboLastAt = RealNow();
+	const bool bTooLate = GameNow() - ComboLastAt > ComboResetTime; // game time: a pause does not break the combo
+	ComboLastAt = GameNow();
 	ComboStep = bTooLate || ComboStep >= 3 ? 1 : ComboStep + 1;
 	return ComboStep;
 }
