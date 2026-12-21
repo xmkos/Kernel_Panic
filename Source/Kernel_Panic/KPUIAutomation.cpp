@@ -62,7 +62,7 @@ namespace
 						TEXT("Icon_Memory"), TEXT("Icon_Multithreading"), TEXT("Icon_Overclock"), TEXT("Icon_Piercing"), TEXT("Icon_Pointer"), TEXT("Icon_Scanner"), TEXT("Icon_Scatter"), TEXT("Icon_Shield"), TEXT("Icon_Shifter"),
 						TEXT("Icon_Sledge"), TEXT("Icon_Targeting"), TEXT("Icon_Uptime") };
 					for (const TCHAR* Name : Textures)
-						Test->TestNotNull(FString::Printf(TEXT("UI texture %s loads"), Name), LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/KernelPanic/UI/T_KP_%s.T_KP_%s"), Name, Name)));
+						Test->TestNotNull(FString::Printf(TEXT("UI texture %s loads"), Name), LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/KernelPanic/Textures/UI/T_KP_%s.T_KP_%s"), Name, Name)));
 				}
 				Capture(TEXT("start"));
 				Due = Now + 2.3;

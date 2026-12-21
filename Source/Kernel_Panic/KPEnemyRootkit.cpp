@@ -473,7 +473,7 @@ void AKPEnemy::LoadRootkitParts()
 	{
 		if (!Loaded[i])
 		{
-			const FString Path = FString::Printf(TEXT("/Game/KernelPanic/Models/SM_KP_RootkitFinal_%s.SM_KP_RootkitFinal_%s"), Names[i], Names[i]);
+			const FString Path = FString::Printf(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_RootkitFinal_%s.SM_KP_RootkitFinal_%s"), Names[i], Names[i]);
 			ConstructorHelpers::FObjectFinder<UStaticMesh> Finder(*Path);
 			Loaded[i] = Finder.Object;
 		}

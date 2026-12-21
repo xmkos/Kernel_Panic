@@ -24,12 +24,12 @@ AKPEnemy::AKPEnemy()
 	GetCapsuleComponent()->InitCapsuleSize(45.f, 45.f);
 
 	// The models fit into a cube of 1 m, so the Size of the table works for all of them.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Rusher(TEXT("/Game/KernelPanic/Models/SM_KP_Rusher.SM_KP_Rusher"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ranged(TEXT("/Game/KernelPanic/Models/SM_KP_Ranged.SM_KP_Ranged"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Tank(TEXT("/Game/KernelPanic/Models/SM_KP_Tank.SM_KP_Tank"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CorruptedFile(TEXT("/Game/KernelPanic/Models/SM_KP_Boss.SM_KP_Boss"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ransomware(TEXT("/Game/KernelPanic/Models/SM_KP_Ransomware.SM_KP_Ransomware"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Rootkit(TEXT("/Game/KernelPanic/Models/SM_KP_Rootkit.SM_KP_Rootkit"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Rusher(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Rusher.SM_KP_Rusher"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ranged(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Ranged.SM_KP_Ranged"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Tank(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Tank.SM_KP_Tank"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CorruptedFile(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Boss.SM_KP_Boss"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ransomware(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Ransomware.SM_KP_Ransomware"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Rootkit(TEXT("/Game/KernelPanic/Meshes/Characters/SM_KP_Rootkit.SM_KP_Rootkit"));
 	TypeMeshes[0] = Rusher.Object;
 	TypeMeshes[1] = Ranged.Object;
 	TypeMeshes[2] = Tank.Object;
