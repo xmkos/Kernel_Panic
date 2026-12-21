@@ -95,7 +95,7 @@ void AKPEnemy::Tick(float DeltaTime)
 	if (FlashTime > 0.f)
 	{
 		FlashTime -= DeltaTime;
-		if (FlashTime <= 0.f) SetGlow(RestGlow);
+		if (FlashTime <= 0.f) SetGlow(GetSteadyGlow());
 	}
 	if (bIsHookAnchor) return; // it only stands there
 	if (bDying)
@@ -204,7 +204,7 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 		DashTimer = FMath::Max(DashTimer, 2.f); // no dash right after a slam
 		SlamWindup = 0.8f;
 		FlashTime = 0.f;
-		SetGlow(FLinearColor(0.6f, 5.f, 0.8f));
+		SetGlow(GetSteadyGlow());
 		return;
 	}
 	if (!bHuntsCore && DashTimer <= 0.f && PlayerDistance > 350.f && PlayerDistance < 1700.f)
@@ -212,7 +212,7 @@ void AKPEnemy::TickCorruptedFile(float DeltaTime)
 		DashTimer = 5.f;
 		DashWindup = 0.7f;
 		FlashTime = 0.f;
-		SetGlow(BaseColor * 4.f);
+		SetGlow(GetSteadyGlow());
 		return;
 	}
 	ChasePlayerOrCore(DeltaTime);
@@ -394,6 +394,14 @@ void AKPEnemy::Die(bool bCountAsKill)
 
 FVector AKPEnemy::GetAimPoint() const { return Body->Bounds.Origin; }
 float AKPEnemy::GetBodyRadius() const { return Body->Bounds.SphereRadius * 0.6f; } // the bounding sphere is bigger than the model
+
+// The light while nothing flashes. A hit flash must not hide the warning before an attack.
+FLinearColor AKPEnemy::GetSteadyGlow() const
+{
+	if (SlamWindup > 0.f) return FLinearColor(0.6f, 5.f, 0.8f);
+	if (DashWindup > 0.f) return BaseColor * 4.f;
+	return RestGlow;
+}
 
 // Adds light on top of the model's own glow. Black = nothing.
 void AKPEnemy::SetGlow(const FLinearColor& Color)

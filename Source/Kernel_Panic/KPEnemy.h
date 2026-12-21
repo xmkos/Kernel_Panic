@@ -93,6 +93,7 @@ private:
 	void JumpIfStuck();
 	void Die(bool bCountAsKill);
 	void SetGlow(const FLinearColor& Color);
+	FLinearColor GetSteadyGlow() const;
 
 	UPROPERTY() TObjectPtr<UStaticMesh> TypeMeshes[6]; // one per EKPEnemyType
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
